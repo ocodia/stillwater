@@ -1,4 +1,4 @@
-# Stillwater · v0.5 On the Water
+# Stillwater · v0.6.1 The Passing Day
 
 A no-build 3D Scottish loch prototype. Row the dinghy out from the jetty, anchor and fish for brown trout anywhere suitable on the loch, or walk to the bothy bank. Overview shows the loch from above.
 
@@ -15,7 +15,9 @@ Open [Stillwater on Mini](http://127.0.0.1:8011/) in a browser with WebGL 2. No 
 
 ## Controls
 
-Walk with WASD, the arrow keys or the on-screen arrows. Drag to orbit around the fisherman and scroll or pinch to zoom. Select Overview for the full loch and use the movement controls to pan. Select Overview again to return to the fisherman where you left him. Jetty resets the fisherman to the start. Morning cycles the lighting presets and Auto cycles rendering quality.
+Walk with WASD, the arrow keys or the on-screen arrows. Drag to orbit around the fisherman and scroll or pinch to zoom. Select Overview for the full loch and use the movement controls to pan. Select Overview again to return to the fisherman where you left him. Jetty resets the fisherman to the start. Auto cycles rendering quality.
+
+The loch starts at 08:00 and passes through a full day in 48 real minutes. Expand **Loch time** and move the slider to visit any time of day. Jetty and Overview preserve the time. Select **Clear** or **Overcast** to switch between the two weather presets.
 
 From the jetty start, walk a few steps toward shore until **Board dinghy** appears. Select it or press **E** to get in. Hold **W** to row forward or **S** to row backward, and use **A / D** to turn. The arrows and on-screen controls work the same way. Release the controls to coast.
 
@@ -37,22 +39,23 @@ Select **Leave** or press **E** or **Esc** to return to walking or the anchored 
 
 ## Checks before and after a change
 
-1. Run `node tests/scene.mjs` (or `npm test`) from the project root. This checks scene generation, the walking route, dinghy boarding and disembarking, casting and retrieval, the trout encounter, and anchoring, boat casting and catch-and-release.
+1. Run `node tests/scene.mjs` (or `npm test`) from the project root. This checks the loch clock and lighting, scene generation, the walking route, dinghy boarding and disembarking, and bank and boat catch-and-release.
 2. Open the local URL. Confirm the loading message clears, the loch and water render, the boat rocks at the jetty, and the FPS/draw counter updates.
 3. From the starting view, walk forward along the centre of the jetty until both feet are on the bank. Turn right toward the bothy, approach its door, then walk back onto the jetty. Check the deck edge, the wall and the follow camera on the turn. Toggle Overview at the bothy and check it returns to the same position. Try Jetty, orbit, zoom, lighting and quality. Check the browser console for errors. After changing touch input, also try the touch arrows and pinch on a touch device.
 4. Enter fishing at the bank ring. Aim, charge a cast, and confirm the float arcs out, splashes down and waits. Reel partway, pause briefly, then retrieve until the cast control returns. Try a second cast with a shorter charge.
 5. Wait for the trout to approach the bait. Reel briefly and confirm the approach stops, then pause and wait for the trout to find the bait again. Confirm the hook prompt and timer appear when the float dips. Let the timer expire on one cast. On the next cast, set the hook and confirm the trout breaks the surface as it pulls. Reel between runs. Start another fight and use Leave or Overview to clear it. Repeat with the on-screen fishing buttons when checking touch input.
 6. Land a trout and check that it hangs from the line while the summary appears. Select **Release trout** and watch it splash down and swim away. Confirm the cast control returns and the summary reports the release. Open **Catch log** and confirm the catch appears once with matching details. Reload, open the log again, and confirm the catch is still there.
 7. Board the dinghy, row out to the loch, steer both ways and release the controls to coast. Watch the hull pitch and roll as waves pass and check that the wake curves behind the boat and fades after it stops. Check **Overcast** and reverse rowing as well. Toggle Overview and confirm you stay aboard. Row back, slow alongside the jetty and step ashore. Reboard where you left the boat and confirm the hull cannot pass through the jetty or climb the bank. Repeat with the on-screen controls, then use Jetty while aboard to confirm both the fisherman and the boat return to the start and the old wake clears.
-
 8. Row into open water and slow down. Drop anchor with Q or the button; confirm rowing and steering do not move the hull, waves still rock it and the wake disappears. Enter Fish and aim in multiple directions. Cast towards open water and verify the bait, bite and fight. Try casting towards shore when close enough; confirm the guidance to aim towards open water appears if the cast is obstructed. Land and release a trout, check that it enters the water beside the boat, and confirm its catch log entry shows loch coordinates and survives reload. Leave fishing and use Overview, then return and check the boat stays anchored. Raise anchor and row again. Try Jetty while anchored. Repeat anchor and fishing controls on a touchscreen.
+9. Move the **Loch time** slider through dawn, noon, dusk and night. Check that the sun, sky, fog and water change together and that the fisherman and float remain visible at night. Set 23:59 and watch the clock pass through midnight. Try Overview and Jetty and confirm the clock keeps advancing. Cast from the bank at dusk and land and release a trout from the boat at night.
 
 ## Continue in Codex
 
 Start with [AGENTS.md](AGENTS.md) and the [handoff](CODEX-HANDOFF.md). The [current roadmap](ROADMAP.md), [original game design](docs/GAME-DESIGN.md), [art direction](docs/CONCEPT-NOTES.md) and [loch map, gameplay concepts and asset sheets](reference/README.md) are all in this folder. The original conversation is optional background.
 
 - `index.html` and `style.css`: page, HUD and touch controls.
-- `src/main.js`: renderer, controls, lighting and frame loop.
+- `src/main.js`: renderer, controls and frame loop.
+- `src/environment.js` and `src/atmosphere.js`: loch clock, lighting and the sky.
 - `src/camera.js` and `src/walking.js`: follow and overview cameras, ground movement and the procedural walking pose.
 - `src/dinghy.js`: rowing, steering, buoyancy, hull clearance, anchoring, boarding and disembarking.
 - `src/dinghy-wake.js`: fading wake strips that follow the drawn water surface.

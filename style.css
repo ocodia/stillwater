@@ -50,3 +50,8 @@ body.fishing #mobile,body.dinghy-transfer #mobile{display:none}
 #anchor-action:hover:not(:disabled),#anchor-action:focus-visible{background:#274344}
 #anchor-action:disabled{opacity:.65;cursor:default}
 #anchor-action:not([hidden])+#dinghy-status{bottom:max(192px,calc(env(safe-area-inset-bottom) + 174px))}
+
+#time-controls{width:max-content;margin-top:9px;border:1px solid #ffffff28;border-radius:9px;background:#172f30ed;font-size:12px;pointer-events:auto}
+#time-controls summary{padding:7px 9px;cursor:pointer}
+#loch-time{margin-left:4px;font-variant-numeric:tabular-nums}
+#time-slider{display:block;width:min(172px,50vw);margin:0 10px 9px;accent-color:#e7b842}

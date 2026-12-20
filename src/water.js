@@ -4,15 +4,59 @@ const width = 680, depth = 1250, columns = 100, rows = 150;
 const cellWidth = width / columns, cellDepth = depth / rows;
 
 export function createWater(scene){
- const uniforms={time:{value:0},wind:{value:.8},sky:{value:new T.Color('#b9d7d4')},sun:{value:new T.Vector3(-.45,.5,.3).normalize()},fogColor:{value:new T.Color('#b9d7d4')}};
- const material=new T.ShaderMaterial({uniforms,vertexShader:`
- uniform float time,wind;varying vec3 world;varying vec3 vNormal;
- void main(){vec3 p=position;float a=p.x*.12+p.z*.07+time*.75;float b=p.x*.06-p.z*.15+time*.49;float d=p.x*.24+p.z*.11-time*.9;p.y+=wind*(.085*sin(a)+.055*sin(b)+.016*sin(d));vNormal=normalize(vec3(-wind*(.0102*cos(a)+.0033*cos(b)+.00384*cos(d)),1.,-wind*(.00595*cos(a)-.00825*cos(b)+.00176*cos(d))));world=(modelMatrix*vec4(p,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);}`,
+ const uniforms = {
+  ...T.UniformsUtils.clone(T.UniformsLib.fog),
+  time: { value: 0 }, wind: { value: .8 }, sky: { value: new T.Color('#b9d7d4') },
+  sun: { value: new T.Vector3(-.45, .5, .3).normalize() }, sunColor: { value: new T.Color('#fff0c8') },
+  sunStrength: { value: 1 }, ambientLight: { value: 1 },
+ };
+ const material=new T.ShaderMaterial({uniforms,fog:true,vertexShader:`
+ #include <fog_pars_vertex>
+ uniform float time, wind;
+ varying vec3 world, vNormal;
+ void main(){
+  vec3 p = position;
+  float a = p.x * .12 + p.z * .07 + time * .75;
+  float b = p.x * .06 - p.z * .15 + time * .49;
+  float d = p.x * .24 + p.z * .11 - time * .9;
+  p.y += wind * (.085 * sin(a) + .055 * sin(b) + .016 * sin(d));
+  vNormal = normalize(vec3(
+   -wind * (.0102 * cos(a) + .0033 * cos(b) + .00384 * cos(d)), 1.,
+   -wind * (.00595 * cos(a) - .00825 * cos(b) + .00176 * cos(d))
+  ));
+  vec4 worldPosition = modelMatrix * vec4(p, 1.);
+  world = worldPosition.xyz;
+  vec4 mvPosition = viewMatrix * worldPosition;
+  gl_Position = projectionMatrix * mvPosition;
+  #include <fog_vertex>
+ }`,
  fragmentShader:`
- uniform float time,wind;uniform vec3 sky,sun,fogColor;varying vec3 world;varying vec3 vNormal;
- void main(){vec2 p=world.xz;float ang=atan(p.y/520.,p.x/240.);float r=length(p/vec2(240.,520.));float shore=r-(1.+.075*sin(ang*5.)+.06*cos(ang*3.)+.025*sin(ang*11.));float isl=length((p-vec2(38.,-120.))/vec2(53.,78.));float depth=max(0.,min(-shore*40.,(isl-.72)*19.));float rip=sin(p.x*.82+p.y*.41+time*1.2)*sin(p.x*.27-p.y*.67-time*.9);vec3 n=normalize(vNormal+vec3(.024*rip,0.,.018*cos(p.x*.41-p.y*.58+time)));vec3 view=normalize(cameraPosition-world);float fres=pow(1.-max(dot(n,view),0.),3.);vec3 col=mix(vec3(.22,.48,.43),vec3(.035,.19,.21),smoothstep(0.,12.,depth));col=mix(col,sky,fres*.76);float shine=pow(max(dot(reflect(-normalize(sun),n),view),0.),80.);col+=vec3(.8,.67,.42)*shine*.45;col+=rip*.014;float border=exp(-depth*2.0)*(.5+.5*sin(p.x*.49+p.y*.61+time*.7));col=mix(col,vec3(.52,.65,.53),border*.16);float dist=length(cameraPosition-world);col=mix(col,fogColor,1.-exp(-dist*.0011));gl_FragColor=vec4(col,1.);#include <tonemapping_fragment>
- #include <colorspace_fragment>
- }`.replace(';#include',';\n#include')});
+ #include <fog_pars_fragment>
+ uniform float time, sunStrength, ambientLight;
+ uniform vec3 sky, sun, sunColor;
+ varying vec3 world, vNormal;
+ void main(){
+  vec2 p = world.xz;
+  float angle = atan(p.y / 520., p.x / 240.);
+  float radius = length(p / vec2(240., 520.));
+  float shore = radius - (1. + .075 * sin(angle * 5.) + .06 * cos(angle * 3.) + .025 * sin(angle * 11.));
+  float island = length((p - vec2(38., -120.)) / vec2(53., 78.));
+  float depth = max(0., min(-shore * 40., (island - .72) * 19.));
+  float ripple = sin(p.x * .82 + p.y * .41 + time * 1.2) * sin(p.x * .27 - p.y * .67 - time * .9);
+  vec3 normal = normalize(vNormal + vec3(.024 * ripple, 0., .018 * cos(p.x * .41 - p.y * .58 + time)));
+  vec3 view = normalize(cameraPosition - world);
+  float fresnel = pow(1. - max(dot(normal, view), 0.), 3.);
+  vec3 color = mix(vec3(.22, .48, .43), vec3(.035, .19, .21), smoothstep(0., 12., depth));
+  color = mix(color * ambientLight, sky, fresnel * .76);
+  float shine = pow(max(dot(reflect(-sun, normal), view), 0.), 80.);
+  color += sunColor * shine * sunStrength * .19 + ripple * .014 * ambientLight;
+  float border = exp(-depth * 2.) * (.5 + .5 * sin(p.x * .49 + p.y * .61 + time * .7));
+  color = mix(color, vec3(.52, .65, .53) * ambientLight, border * .16);
+  gl_FragColor = vec4(color, 1.);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+  #include <fog_fragment>
+ }`});
  const geo=new T.PlaneGeometry(width,depth,columns,rows);geo.rotateX(-Math.PI/2);const mesh=new T.Mesh(geo,material);mesh.position.y=waterLevel;scene.add(mesh);
  function surfaceHeight(x, z) {
   const time = uniforms.time.value;

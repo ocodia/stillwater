@@ -1,9 +1,14 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#286d72"><title>Stillwater | On the Water</title><link rel="stylesheet" href="style.css"></head><body>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#286d72"><title>Stillwater | A Living World</title><link rel="stylesheet" href="style.css"></head><body>
 <main id="view" aria-label="Interactive three-dimensional loch"></main>
-<header><h1>Stillwater</h1><span>On the Water · v0.5</span></header>
+<header><h1>Stillwater</h1><span>A Living World · v0.6.1</span>
+ <details id="time-controls">
+  <summary>Loch time <time id="loch-time" datetime="08:00">08:00</time></summary>
+  <input id="time-slider" type="range" min="0" max="1439" value="480" aria-label="Time of day" aria-valuetext="08:00">
+ </details>
+</header>
 <div id="loading" role="status">Entering the loch…</div>
 <button id="catch-log-open" aria-haspopup="dialog" aria-controls="catch-log">Catch log</button>
-<div id="controls"><button id="home" aria-label="Return to the jetty">⌂ <span>Jetty</span></button><button id="overview" aria-pressed="false">◉ <span>Overview</span></button><button id="weather">☀ <span>Morning</span></button><button id="quality">◈ <span>Auto</span></button><button id="help" aria-label="Show controls">?</button></div>
+<div id="controls"><button id="home" aria-label="Return to the jetty">⌂ <span>Jetty</span></button><button id="overview" aria-pressed="false">◉ <span>Overview</span></button><button id="weather">☁ <span>Clear</span></button><button id="quality">◈ <span>Auto</span></button><button id="help" aria-label="Show controls">?</button></div>
 <aside id="instructions" hidden><strong>Explore the loch</strong><p>Walk with WASD, the arrow keys or the on-screen arrows. Drag to look around. Scroll or pinch to zoom.</p><p>Press E or select Board dinghy beside the jetty. Aboard, use W/S to row and A/D to steer, or use the arrows. Slow down alongside and press E to step ashore. Out on the loch, slow down and press Q or Drop anchor, then select Fish (E). Leave fishing before raising the anchor (Q).</p><p>At the ring beside the bothy, select Fish or press E. Hold Space or the cast button to charge, then release. Let the bait sit while the trout approaches. When the float dips, press again to set the hook.</p><p>Hold to reel when the trout rests. Release when it pulls to ease line tension. After landing it, select Release trout or press R to return it to the loch.</p><p>Toggle Overview for the full loch. Jetty takes you back to the start.</p></aside>
 <div id="mobile"><button data-move="w" aria-label="Move forward">↑</button><div><button data-move="a" aria-label="Move left">←</button><button data-move="s" aria-label="Move back">↓</button><button data-move="d" aria-label="Move right">→</button></div></div>
 <button id="fish-enter" hidden aria-keyshortcuts="E">Fish</button>

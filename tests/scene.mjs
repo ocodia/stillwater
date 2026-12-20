@@ -7,6 +7,51 @@ import {createWalker} from '../src/walking.js';
 import {createDinghy} from '../src/dinghy.js';
 import {createLochCamera} from '../src/camera.js';
 import {createFishing} from '../src/fishing.js';
+import {createEnvironment} from '../src/environment.js';
+import {createAtmosphere} from '../src/atmosphere.js';
+
+const environment = createEnvironment();
+assert.equal(environment.minute, 480, 'The loch starts at 08:00');
+environment.update(720);
+assert.equal(environment.minute, 840, 'Twelve real minutes advance six loch hours');
+environment.setMinute(1439);
+const beforeMidnight = environment.update(0);
+const midnightSky = beforeMidnight.skyTop.clone();
+const beforeMidnightSun = beforeMidnight.sunDirection.clone();
+const atMidnight = environment.update(2);
+assert.equal(environment.minute, 0);
+assert.ok(atMidnight.skyTop.equals(midnightSky), 'The night palette is continuous across midnight');
+assert.ok(atMidnight.sunDirection.distanceTo(beforeMidnightSun) < .005);
+
+const lightScene = new T.Scene();
+const litWater = createWater(lightScene);
+const atmosphere = createAtmosphere(lightScene, litWater);
+const testCamera = new T.Vector3();
+const nightWaterLight = atMidnight.waterLight;
+atmosphere.update(atMidnight, testCamera);
+assert.equal(litWater.uniforms.sunStrength.value, 0, 'No daylight glints at midnight');
+assert.ok(lightScene.fog.color.equals(atMidnight.fog));
+let previousLight = nightWaterLight;
+let previousSun = atMidnight.sunStrength;
+for (let minute = 1; minute <= 1440; minute++) {
+ environment.setMinute(minute);
+ const light = environment.update(0);
+ assert.ok(Math.abs(light.waterLight - previousLight) < .01, 'Water lighting follows the daylight smoothly');
+ assert.ok(Math.abs(light.sunStrength - previousSun) < .04, 'Direct sunlight fades in and out smoothly');
+ previousLight = light.waterLight;
+ previousSun = light.sunStrength;
+}
+environment.setMinute(720);
+const noon = environment.update(0);
+atmosphere.update(noon, testCamera);
+assert.ok(litWater.uniforms.ambientLight.value > nightWaterLight);
+assert.ok(litWater.uniforms.sunStrength.value > 0 && litWater.uniforms.sun.value.equals(noon.sunDirection));
+assert.ok(lightScene.fog.color.equals(noon.fog) && !noon.skyTop.equals(midnightSky));
+const clearWind = noon.wind;
+environment.toggleOvercast();
+assert.ok(environment.update(0).wind > clearWind);
+assert.equal(environment.minute, 720, 'Changing the weather preset keeps the clock');
+
 assert.deepEqual([random(7)(),random(7)()], [random(7)(),random(7)()]);
 assert.ok(height(0,0)<0);
 assert.ok(height(38,-120)>0);
@@ -18,7 +63,7 @@ let meshes=0, triangles=0, instances=0;
 scene.traverse(o=>{if(o.isMesh){meshes++; triangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3*(o.isInstancedMesh?o.count:1); if(o.isInstancedMesh)instances+=o.count;}});
 assert.ok(meshes>30 && instances>500 && Number.isFinite(triangles));
 assert.ok(world.boat.isGroup);
-assert.ok(water.mesh.material.fragmentShader.includes('\n#include <tonemapping_fragment>'));
+assert.match(water.mesh.material.fragmentShader, /^[ \t]*#include <tonemapping_fragment>$/m);
 
 const walker = createWalker(world, groundHeight);
 const camera = new T.PerspectiveCamera();

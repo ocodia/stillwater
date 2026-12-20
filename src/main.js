@@ -8,6 +8,8 @@ import {createLochCamera} from './camera.js';
 import {createFishing} from './fishing.js';
 import {connectFishingControls} from './fishing-controls.js';
 import {connectCatchLog} from './catch-log.js';
+import {createEnvironment} from './environment.js';
+import {createAtmosphere} from './atmosphere.js';
 const $=s=>document.querySelector(s);
 const dinghyActionText = {
  ashore: 'Board dinghy',
@@ -19,13 +21,10 @@ try {
  const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
  renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;$('#view').append(renderer.domElement);
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(56,innerWidth/innerHeight,.12,3500);
- scene.fog=new T.FogExp2('#b9d7d4',.0011);
- const skyUniforms={top:{value:new T.Color('#6d9fac')},bottom:{value:new T.Color('#e2ded0')},sun:{value:new T.Vector3(-.45,.5,.3).normalize()}};
- const sky=new T.Mesh(new T.SphereGeometry(2300,32,16),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:skyUniforms,vertexShader:'varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:`varying vec3 dir;uniform vec3 top,bottom,sun;void main(){vec3 d=normalize(dir);vec3 c=mix(bottom,top,pow(max(d.y,0.),.55));float glow=pow(max(dot(d,normalize(sun)),0.),16.);float disc=smoothstep(.9987,.9995,dot(d,normalize(sun)));c+=vec3(.45,.30,.12)*glow+vec3(1.,.78,.48)*disc;gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}`}));
- scene.add(sky);
- let hemi=new T.HemisphereLight('#e0f0ee','#65715b',2.0),sun=new T.DirectionalLight('#fff0c8',2.35);sun.position.set(-160,240,140);scene.add(hemi,sun);
  const groundHeight = createTerrain(scene);
  const water = createWater(scene), world = populate(scene, groundHeight);
+ const environment = createEnvironment();
+ const atmosphere = createAtmosphere(scene, water);
  const walker = createWalker(world, groundHeight);
  const dinghy = createDinghy(world, water, groundHeight);
  const cameraRig = createLochCamera(camera, groundHeight, world.bothy, walker.position);
@@ -201,21 +200,46 @@ try {
   updateDinghyControls();
  };
  $('#help').onclick=()=>$('#instructions').hidden=!$('#instructions').hidden;
- const moods=[{name:'Morning',top:'#6d9fac',bottom:'#e2ded0',fog:'#b9d7d4',water:'#b9d7d4',sun:'#fff0c8',strength:2.35,wind:.65},{name:'Overcast',top:'#8a9ba5',bottom:'#c4cdcb',fog:'#abbcc0',water:'#acbfc0',sun:'#dce7ed',strength:.8,wind:1.9},{name:'Evening',top:'#8a9bba',bottom:'#e7bd92',fog:'#c0b7a7',water:'#d6bba4',sun:'#ffd19a',strength:1.9,wind:.5}];let mood=0;
- $('#weather').onclick=()=>{mood=(mood+1)%moods.length;const m=moods[mood];$('#weather span').textContent=m.name;skyUniforms.top.value.set(m.top);skyUniforms.bottom.value.set(m.bottom);scene.fog.color.set(m.fog);water.uniforms.sky.value.set(m.water);water.uniforms.fogColor.value.set(m.fog);sun.color.set(m.sun);sun.intensity=m.strength;water.uniforms.wind.value=m.wind};
+ $('#weather').onclick = () => {
+  $('#weather span').textContent = environment.toggleOvercast() ? 'Overcast' : 'Clear';
+ };
+ const clock = $('#loch-time');
+ const clockSlider = $('#time-slider');
+ let displayedMinute;
+ function updateClock() {
+  const minute = environment.minute;
+  if (minute === displayedMinute) return;
+  displayedMinute = minute;
+  const hours = String(Math.floor(minute / 60)).padStart(2, '0');
+  const minutes = String(minute % 60).padStart(2, '0');
+  clock.dateTime = clock.textContent = `${hours}:${minutes}`;
+  clockSlider.value = minute;
+  clockSlider.setAttribute('aria-valuetext', clock.dateTime);
+ }
+ clockSlider.addEventListener('input', () => {
+  environment.setMinute(clockSlider.valueAsNumber);
+  updateClock();
+ });
+ const timeControls = $('#time-controls');
+ timeControls.addEventListener('focusin', clearMovement);
+ timeControls.addEventListener('keydown', event => event.stopPropagation());
  let q=0,qs=['Auto','Eco','High'];$('#quality').onclick=()=>{q=(q+1)%3;$('#quality span').textContent=qs[q];renderer.setPixelRatio(q===1?.8:q===2?Math.min(devicePixelRatio,2):Math.min(devicePixelRatio,1.5));renderer.setSize(innerWidth,innerHeight)};
  addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
  let last=performance.now(),frames=0,report=last,t=0;
  renderer.setAnimationLoop(now => {
-  const dt = Math.min(.05, Math.max(0, (now - last) / 1000));
+  const elapsed = Math.max(0, (now - last) / 1000);
+  const dt = Math.min(.05, elapsed);
   last = now;
   t += dt;
+  const day = environment.update(elapsed);
+  updateClock();
   const forward = Number(isMoving('w', 'arrowup')) - Number(isMoving('s', 'arrowdown'));
   const right = Number(isMoving('d', 'arrowright')) - Number(isMoving('a', 'arrowleft'));
   const dinghyState = dinghy.state;
   const atPlay = !cameraRig.isOverview && !catchLog.isOpen;
   if (atPlay && !fishing.active && dinghyState === 'ashore') walker.update(forward, right, cameraRig.yaw, dt);
   water.uniforms.time.value=t;
+  water.uniforms.wind.value = day.wind;
   const rowing = atPlay && dinghyState === 'aboard' && !fishing.active;
   dinghy.update(t, dt, rowing ? forward : 0, rowing ? right : 0, fishing.active);
   if (!cameraRig.isOverview && dinghy.state !== dinghyState) {
@@ -223,7 +247,7 @@ try {
    if (dinghy.state === 'ashore') followPlayer();
   }
   cameraRig.update(forward, right, dt, dinghy.heading);
-  sky.position.copy(camera.position);
+  atmosphere.update(day, camera.position);
   if (!catchLog.isOpen) fishing.update(dt, cameraRig.yaw);
   fishingControls.update();
   updateDinghyControls();

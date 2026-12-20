@@ -1,6 +1,6 @@
-# Stillwater · v0.1: The Loch
+# Stillwater · v0.2: The Fisherman
 
-A no-build 3D Scottish loch prototype. Explore the loch from the jetty or the overview. The character, structures and boat are procedural stand-ins; walking, boating and fishing are not yet playable.
+A no-build 3D Scottish loch prototype. Walk the fisherman from the jetty to the bothy on the eastern bank, or switch to Overview to explore the loch from above.
 
 ## Run on the Mac mini
 
@@ -15,21 +15,22 @@ Open [Stillwater on Mini](http://127.0.0.1:8011/) in a browser with WebGL 2. No 
 
 ## Controls
 
-Drag to orbit, scroll or pinch to zoom, and use WASD, arrow keys or the on-screen arrows to move the **camera**. Jetty returns to the starting view; Overview shows the whole loch. Morning cycles the lighting presets and Auto cycles rendering quality.
+Walk with WASD, the arrow keys or the on-screen arrows. Drag to orbit around the fisherman and scroll or pinch to zoom. Select Overview for the full loch and use the movement controls to pan. Select Overview again to return to the fisherman where you left him. Jetty resets the fisherman to the start. Morning cycles the lighting presets and Auto cycles rendering quality.
 
 ## Checks before and after a change
 
-1. Run `node tests/scene.mjs` (or `npm test`) from the project root. This checks scene generation without a browser, not WebGL output.
+1. Run `node tests/scene.mjs` (or `npm test`) from the project root. This checks scene generation and the walking route without a browser.
 2. Open the local URL. Confirm the loading message clears, the loch and water render, the boat rocks at the jetty, and the FPS/draw counter updates.
-3. Try Jetty, Overview, orbit, zoom, movement, lighting and quality. Check the browser console for errors. If you changed touch input, also try the touch arrows and pinch on a touch device.
+3. From the starting view, walk forward along the centre of the jetty until both feet are on the bank. Turn right toward the bothy, approach its door, then walk back onto the jetty. Check the deck edge, the wall and the follow camera on the turn. Toggle Overview at the bothy and check it returns to the same position. Try Jetty, orbit, zoom, lighting and quality. Check the browser console for errors. After changing touch input, also try the touch arrows and pinch on a touch device.
 
 ## Continue in Codex
 
 Start with [AGENTS.md](AGENTS.md) and the [handoff](CODEX-HANDOFF.md). The [design and roadmap](docs/GAME-DESIGN.md), [art direction](docs/CONCEPT-NOTES.md) and [six reference sheets](reference/README.md) are all in this folder. The original conversation is optional background.
 
 - `index.html` and `style.css`: page, HUD and touch controls.
-- `src/main.js`: renderer, camera, controls, lighting and frame loop.
-- `src/terrain.js`: deterministic terrain, lakebed and shared height sampling.
+- `src/main.js`: renderer, controls, lighting and frame loop.
+- `src/camera.js` and `src/walking.js`: follow and overview cameras, ground movement and the procedural walking pose.
+- `src/terrain.js`: deterministic terrain, lakebed and sampling of the rendered ground.
 - `src/water.js`: stylised water shader.
 - `src/props.js`: instanced vegetation and procedural props, boat and character.
-- `tests/scene.mjs`: scene-generation smoke test.
+- `tests/scene.mjs`: scene-generation and walking-route smoke test.

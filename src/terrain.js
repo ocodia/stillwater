@@ -8,10 +8,35 @@ export function height(x,z){
  let rise=1-Math.exp(-d*3.3);let hills=44+24*s(x*.011+z*.005)+18*c(z*.012-x*.005)+31*s(x*.004-z*.003)**2;
  return d*6+rise*hills+Math.min(1,d*15)*(3*s(x*.052)*c(z*.047)+4*s(x*.021+z*.027));
 }
+export const jettyZ = 45;
+
+function gradeBank(x, z, elevation) {
+ const { smoothstep, lerp } = T.MathUtils;
+ const blend = smoothstep(x, 254, 264) * (1 - smoothstep(x, 282, 303))
+  * (1 - smoothstep(Math.abs(z - jettyZ - 3), 14, 36));
+ const landing = Math.min(1.55, 1.15 + (x - 269) * .36);
+ return lerp(elevation, landing, blend);
+}
+
 export function createTerrain(scene){
- const geo=new T.PlaneGeometry(2000,2200,220,242);geo.rotateX(-Math.PI/2);
+ const width = 2000, depth = 2200, columns = 220, rows = 242;
+ const geo=new T.PlaneGeometry(width,depth,columns,rows);geo.rotateX(-Math.PI/2);
  const p=geo.attributes.position,colors=[], grass=new T.Color('#849862'),dark=new T.Color('#536b50'),sand=new T.Color('#b3a38a'),rock=new T.Color('#9d9c8b'),bed=new T.Color('#476e62');
- for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i),h=height(x,z);p.setY(i,h);let color=h<0?bed.clone():grass.clone().lerp(dark,.3+.24*s(x*.031)*c(z*.026));if(h>=0&&h<3)color.lerp(sand,1-h/3);if(h>70)color.lerp(rock,Math.min(.5,(h-70)/65));colors.push(color.r,color.g,color.b)}
+ for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i),h=gradeBank(x,z,height(x,z));p.setY(i,h);let color=h<0?bed.clone():grass.clone().lerp(dark,.3+.24*s(x*.031)*c(z*.026));if(h>=0&&h<3)color.lerp(sand,1-h/3);if(h>70)color.lerp(rock,Math.min(.5,(h-70)/65));colors.push(color.r,color.g,color.b)}
  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));geo.computeVertexNormals();
  const mesh=new T.Mesh(geo,new T.MeshStandardMaterial({vertexColors:true,roughness:1,flatShading:true}));mesh.receiveShadow=true;scene.add(mesh);
+
+ // Interpolate the same triangle the renderer draws within each grid cell.
+ return function groundHeight(x, z) {
+  const column = (x / width + .5) * columns;
+  const row = (z / depth + .5) * rows;
+  if (column < 0 || column > columns || row < 0 || row > rows) return -Infinity;
+  const i = Math.min(Math.floor(column), columns - 1);
+  const j = Math.min(Math.floor(row), rows - 1);
+  const u = column - i, v = row - j;
+  const top = j * (columns + 1) + i, bottom = top + columns + 1;
+  const topRight = p.getY(top + 1), bottomLeft = p.getY(bottom);
+  if (u + v <= 1) return p.getY(top) * (1 - u - v) + topRight * u + bottomLeft * v;
+  return p.getY(bottom + 1) * (u + v - 1) + topRight * (1 - v) + bottomLeft * (1 - u);
+ };
 }

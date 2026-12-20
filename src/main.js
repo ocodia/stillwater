@@ -26,11 +26,11 @@ try {
  const water = createWater(scene), world = populate(scene, groundHeight);
  const environment = createEnvironment();
  const atmosphere = createAtmosphere(scene, water);
- const walker = createWalker(world, groundHeight);
- const lochAudio = connectLochAudio($('#loch-sound'), groundHeight);
- const dinghy = createDinghy(world, water, groundHeight);
+ const lochAudio = connectLochAudio($('#loch-sound'), groundHeight, camera);
+ const walker = createWalker(world, groundHeight, lochAudio.playCue);
+ const dinghy = createDinghy(world, water, groundHeight, lochAudio.playCue);
  const cameraRig = createLochCamera(camera, groundHeight, world.bothy, walker.position);
- const fishing = createFishing(scene, world, groundHeight, water, record => catchLog.recordCatch(record), dinghy);
+ const fishing = createFishing(scene, world, groundHeight, water, record => catchLog.recordCatch(record), dinghy, lochAudio.playCue);
 
  const keys = new Set(), touchMoves = new Map(), orbitPoints = new Map();
  const moveKeys = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'];

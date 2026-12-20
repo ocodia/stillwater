@@ -143,7 +143,10 @@ assert.ok(meshes>30 && instances>500 && Number.isFinite(triangles));
 assert.ok(world.boat.isGroup);
 assert.match(water.mesh.material.fragmentShader, /^[ \t]*#include <tonemapping_fragment>$/m);
 
-const walker = createWalker(world, groundHeight);
+const cueEvents = [];
+const recordCue = (name, position, strength) => cueEvents.push({ name, position: position.clone(), strength });
+const cueNamesSince = index => cueEvents.slice(index).map(event => event.name);
+const walker = createWalker(world, groundHeight, recordCue);
 const camera = new T.PerspectiveCamera();
 const rig = createLochCamera(camera, groundHeight, world.bothy, walker.position);
 const dt = 1 / 60;
@@ -159,10 +162,15 @@ function walk(forward, right, frames) {
 
 walk(0, 1, 90);
 assert.ok(walker.position.z < world.deck.z + world.deck.width / 2, 'The jetty edge blocks walking into water');
+assert.ok(cueNamesSince(0).includes('woodStep'));
+const atDeckEdge = cueEvents.length;
+walk(0, 1, 90);
+assert.equal(cueEvents.length, atDeckEdge, 'Pushing against the deck edge makes no extra footfalls');
 walker.reset();
 rig.follow();
 walk(1, 0, 350);
 assert.ok(walker.position.x > world.deck.maxX && walker.position.y > world.deck.y, 'The deck meets the bank');
+assert.ok(cueNamesSince(atDeckEdge).includes('bankStep'));
 walk(0, 1, 169);
 assert.ok(walker.position.z > world.bothy.minZ && walker.position.z < world.bothy.maxZ);
 walk(1, 0, 60);
@@ -181,7 +189,7 @@ walk(0, -1, 169);
 walk(-1, 0, 360);
 assert.ok(walker.position.distanceTo(world.spawn) < .4, 'The fisherman can walk back to the jetty start');
 
-const dinghy = createDinghy(world, water, groundHeight);
+const dinghy = createDinghy(world, water, groundHeight, recordCue);
 const wake = scene.getObjectByName('Dinghy wake');
 assert.equal(wake.visible, false, 'A stationary boat starts without a wake');
 walker.reset();
@@ -219,9 +227,11 @@ assert.ok(Math.abs(world.boat.rotation.x) > .001 && Math.abs(world.boat.rotation
 assert.ok(walker.position.distanceTo(world.boat.localToWorld(world.boatSeat.clone())) < 1e-6);
 rig.follow();
 const mooredX = world.boat.position.x;
+const beforeRowing = cueEvents.length;
 rockDinghy(150, 1);
 assert.ok(world.boat.position.x < mooredX - 9, 'Forward rowing carries the boat out onto the loch');
 assert.equal(wake.visible, true, 'Rowing creates a wake');
+assert.ok(cueNamesSince(beforeRowing).includes('row'), 'Deployed oars sound on the rowing cycle');
 function lastWakeX() {
  const { index, attributes, drawRange } = wake.geometry;
  return attributes.position.getX(index.getX(drawRange.count - 1));
@@ -230,8 +240,10 @@ assert.ok(lastWakeX() > world.boat.position.x + 1.5, 'The wake trails the stern 
 assert.equal(dinghy.disembark(), false, 'The player stays aboard away from the jetty');
 assert.ok(walker.position.distanceTo(world.boat.localToWorld(world.boatSeat.clone())) < 1e-6);
 const underWayX = world.boat.position.x;
+const beforeCoast = cueEvents.length;
 rockDinghy(200);
 assert.ok(world.boat.position.x < underWayX - 1, 'The dinghy coasts when rowing stops');
+assert.equal(cueEvents.length, beforeCoast, 'Coasting produces no oar hits');
 rockDinghy(120);
 assert.equal(wake.visible, false, 'The wake dissipates once the boat stops');
 rockDinghy(25, 0, -1);
@@ -293,7 +305,7 @@ assert.equal(world.boat.position.x, mooredX, 'Jetty reset returns the dinghy to 
 assert.equal(wake.visible, false, 'Jetty reset clears the old trail');
 
 const catches = [];
-const fishing = createFishing(scene, world, groundHeight, water, record => catches.push(record), dinghy);
+const fishing = createFishing(scene, world, groundHeight, water, record => catches.push(record), dinghy, recordCue);
 const float = scene.getObjectByName('Fishing float');
 const ripple = scene.getObjectByName('Fishing ripple');
 const trout = scene.getObjectByName('Brown trout');
@@ -323,17 +335,23 @@ function advanceTo(state, timeout = 720) {
  assert.equal(fishing.state, state);
 }
 
+const beforeCancel = cueEvents.length;
 fishing.press();
 advanceFishing(30);
 fishing.cancelPress();
 assert.equal(fishing.state, 'ready', 'Cancelling a charge leaves the line ready');
+assert.equal(cueEvents.length, beforeCancel, 'Cancelling a charge makes no cast or splash');
 
 function cast(chargeFrames) {
+ const beforeCast = cueEvents.length;
  assert.equal(fishing.press(), true);
  advanceFishing(chargeFrames);
  fishing.release();
  advanceTo('airborne', 20);
+ assert.deepEqual(cueNamesSince(beforeCast), ['cast'], 'The cast sounds when the float leaves the rod');
  advanceTo('floating', 100);
+ assert.deepEqual(cueNamesSince(beforeCast), ['cast', 'splash'], 'The splash follows actual water contact');
+ assert.ok(cueEvents.at(-1).position.distanceTo(float.position) < .15);
  assert.ok(groundHeight(float.position.x, float.position.z) < water.surfaceHeight(float.position.x, float.position.z));
  const projected = float.position.clone().project(camera);
  assert.ok(Math.abs(projected.x) < 1 && Math.abs(projected.y) < 1, 'The fishing view includes the float');
@@ -442,16 +460,19 @@ assert.ok(catches[0].lengthCm > 0 && catches[0].weightKg > 0);
 assert.ok(Number.isFinite(Date.parse(catches[0].landedAt)));
 const catchAtLanding = { ...catches[0] };
 const heldPosition = trout.position.clone();
+const beforeRelease = cueEvents.length;
 assert.equal(fishing.releaseCatch(), true);
 assert.equal(fishing.state, 'releasing');
 assert.equal(fishing.releaseCatch(), false, 'A release cannot be started twice');
 assert.equal(fishing.press(), false, 'A new cast waits until the trout has swum away');
 advanceFishing(36);
 assert.ok(trout.position.x < heldPosition.x && trout.position.y < heldPosition.y, 'The trout moves down toward the loch');
+assert.equal(cueEvents.length, beforeRelease, 'Lowering the trout is quiet until it enters the water');
 advanceFishing(24);
 assert.equal(ripple.visible, true, 'The returning trout splashes at the surface');
 assert.ok(groundHeight(ripple.position.x, ripple.position.z) < water.surfaceHeight(ripple.position.x, ripple.position.z));
 advanceTo('released');
+assert.deepEqual(cueNamesSince(beforeRelease), ['splash'], 'Releasing the trout sounds once');
 assert.equal(trout.visible, false, 'The released trout dives out of view');
 assert.ok(trout.position.y < water.surfaceHeight(trout.position.x, trout.position.z));
 assert.equal(fishing.releaseCatch(), false, 'A released trout cannot be released again');
@@ -491,6 +512,7 @@ const anchorRope = scene.getObjectByName('Anchor rope');
 assert.equal(anchorRope.visible, true);
 const anchoredPosition = world.boat.position.clone();
 const anchoredHeading = dinghy.heading;
+const beforeAnchoredInput = cueEvents.length;
 const rougheningWeather = createWeather();
 rougheningWeather.setOverride('Rain');
 for (let frame = 0; frame < 480; frame++) {
@@ -504,11 +526,23 @@ assert.ok(Math.abs(water.renderedHeight(vertexX, vertexZ) - water.surfaceHeight(
 assert.equal(world.boat.position.x, anchoredPosition.x);
 assert.equal(world.boat.position.z, anchoredPosition.z);
 assert.equal(dinghy.heading, anchoredHeading);
+assert.equal(cueEvents.length, beforeAnchoredInput, 'Rowing input while anchored produces no cues');
 assert.notEqual(world.boat.position.y, anchoredPosition.y, 'Anchored boat still rocks in waves');
 assert.equal(wake.visible, false);
 assert.equal(dinghy.disembark(), false);
 assert.equal(fishing.enter(), true);
 assert.equal(fishing.fromBoat, true);
+rig.fish(-Math.PI / 2, true);
+advanceFishing(1);
+const beforeBlockedCast = cueEvents.length;
+assert.equal(fishing.press(), true);
+advanceFishing(78);
+fishing.release();
+advanceTo('ready', 20);
+assert.equal(fishing.castBlocked, true);
+assert.equal(cueEvents.length, beforeBlockedCast, 'A cast toward shore produces no release or impact cue');
+fishing.leave();
+assert.equal(fishing.enter(), true);
 rig.fish(fishing.aimYaw, true);
 advanceFishing(60);
 const firstAngle = rig.yaw;

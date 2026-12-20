@@ -5,10 +5,10 @@ const bodyRadius = .33;
 const deckEdgeMargin = .18;
 const startFacing = Math.PI / 2;
 
-export function createWalker(world, groundHeight) {
+export function createWalker(world, groundHeight, onCue) {
  const { deck, spawn, fisherman, bothy, legs, arms } = world;
  const position = fisherman.position;
- let phase = 0, stride = 0;
+ let phase = 0, stride = 0, onWood = false;
 
  function setPose() {
   const swing = Math.sin(phase) * stride;
@@ -38,6 +38,7 @@ export function createWalker(world, groundHeight) {
   const y = onDeck ? Math.max(deck.y, ground) : ground;
   const distance = Math.hypot(x - position.x, z - position.z);
   if (y < dryGround || Math.abs(y - position.y) > maxGrade * distance) return false;
+  onWood = onDeck && deck.y >= ground;
   position.set(x, y, z);
   return true;
  }
@@ -60,7 +61,9 @@ export function createWalker(world, groundHeight) {
   if (traveled > 0) {
    const turn = Math.atan2(dx, dz) - fisherman.rotation.y;
    fisherman.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * 16));
+   const previousStep = Math.floor(phase / Math.PI + .5);
    phase += traveled * 4;
+   if (Math.floor(phase / Math.PI + .5) > previousStep) onCue?.(onWood ? 'woodStep' : 'bankStep', position, .83);
   }
   stride += ((traveled > 0 ? .38 : 0) - stride) * (1 - Math.exp(-dt * 13));
   setPose();

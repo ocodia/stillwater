@@ -15,7 +15,7 @@ const hullSamples = [
  [-hullLength, 0], [hullLength, 0], [0, -hullWidth], [0, hullWidth], [0, 0],
 ];
 
-export function createDinghy(world, water, groundHeight) {
+export function createDinghy(world, water, groundHeight, onCue) {
  const { boat, boatSeat, oars, deck, fisherman, fishermanBody, legs, arms } = world;
  const wake = createDinghyWake(boat.parent, water);
  const anchorGeometry = new BufferGeometry();
@@ -35,6 +35,7 @@ export function createDinghy(world, water, groundHeight) {
  const dockFacing = new Quaternion();
  let state = 'ashore', age = 0, heading = 0, speed = 0, stroke = 0, dockYaw = 0;
  let distanceToJetty, afloat = false, anchored = false;
+ const oarDipping = [false, false];
 
  function findDock() {
   const x = boat.position.x + boatSeat.x * Math.cos(heading);
@@ -121,6 +122,7 @@ export function createDinghy(world, water, groundHeight) {
   if (state !== 'ashore') standOnJetty();
   raiseAnchor();
   speed = heading = stroke = 0;
+  oarDipping.fill(false);
   boat.position.copy(mooring);
   boat.rotation.set(0, 0, 0, 'YXZ');
   afloat = false;
@@ -173,9 +175,16 @@ export function createDinghy(world, water, groundHeight) {
    const deployed = state === 'aboard' && !anchored && !overDeck;
    const effort = clamp(throttle - steer * side, -1, 1);
    const sweep = Math.sin(stroke) * effort;
+   const pull = Math.cos(stroke) * effort;
    oar.rotation.y = lerp(oar.rotation.y, side * (deployed ? -.12 + .57 * sweep : 1.48), blend);
-   oar.rotation.x = lerp(oar.rotation.x, side * (deployed ? -.08 + .19 * Math.cos(stroke) * effort : -.04), blend);
+   oar.rotation.x = lerp(oar.rotation.x, side * (deployed ? -.08 + .19 * pull : -.04), blend);
    if (state === 'aboard' && !fishing) arms[1 - i].rotation.x = lerp(arms[1 - i].rotation.x, deployed ? -.63 - .26 * sweep : -.33, blend);
+   const dipping = deployed && pull > .42;
+   if (onCue && dipping && !oarDipping[i]) {
+    oar.localToWorld(oarTip.set(0, 0, side * 1.04));
+    if (groundHeight(oarTip.x, oarTip.z) < 0) onCue('row', oarTip, Math.abs(effort) * .76);
+   }
+   oarDipping[i] = dipping;
   }
  }
 
@@ -230,7 +239,10 @@ export function createDinghy(world, water, groundHeight) {
   pose(boarding ? smoothstep(progress, .28, 1) : 1 - smoothstep(progress, 0, .65), step);
   if (progress === 1) {
    if (boarding) state = 'aboard';
-   else standOnJetty();
+   else {
+    standOnJetty();
+    onCue?.('woodStep', fisherman.position, .83);
+   }
   }
  }
 

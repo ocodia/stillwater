@@ -23,7 +23,7 @@ The **Weather** menu starts in **Auto** and shows the current conditions. The fo
 
 Clouds drift with the wind. Choose **Drizzle** or **Rain** and look across the loch for wind-slanted streaks and expanding rings on the water. **Eco** reduces rain detail, and **High** draws more streaks.
 
-Select **Sound off** to enable wind, lapping water, rain and bird calls. The water is clearest near the shore or on the loch, and birds are most active in mild daylight. Select **Sound on** to mute the soundscape. Audio pauses when the tab is hidden and a reload starts silent.
+Select **Sound off** to enable the loch soundscape and gameplay cues. Listen for different footfalls on the jetty and bank, oars dipping into the loch, the cast, and splashes as the float and trout hit the water. Water ambience is clearest near the shore or on the loch, and birds are most active in mild daylight. Select **Sound on** to mute all sounds. Audio pauses when the tab is hidden and a reload starts silent.
 
 From the jetty start, walk a few steps toward shore until **Board dinghy** appears. Select it or press **E** to get in. Hold **W** to row forward or **S** to row backward, and use **A / D** to turn. The arrows and on-screen controls work the same way. Release the controls to coast.
 
@@ -57,6 +57,7 @@ Select **Leave** or press **E** or **Esc** to return to walking or the anchored 
 10. Leave **Weather** in Auto for about a minute and watch the sky and water change. Choose Mist and check that the hills fade gradually. Switch to Rain before the mist transition finishes, and check that the waves rise smoothly. Try a cast during a weather transition from the bank and while anchored. Check that the float follows the water, the anchor holds position, and the catch can be released and saved. Return to **Auto** and check that the forecast resumes from the conditions already on screen.
 11. Look across the loch in Cloudy and watch the two cloud layers drift. Compare Drizzle and Rain at the jetty and in the dinghy. Check that streaks lean with the wind and that the small rain rings leave the float and bite splash readable. Try each quality preset, then switch to Clear and watch both effects fade out.
 12. Confirm the game starts silent. Select **Sound off** and listen near the jetty in Clear morning weather. Choose Rain and wait for the rain sound to build. Set the clock to midnight and listen for the bird calls to fade. Toggle Overview and check that the water and rain soften. Hide and restore the tab, then mute and re-enable sound. Reload and confirm the game starts with sound off.
+13. With sound enabled, walk from the jetty onto the bank. Listen for the change in footfalls and check that they stop at a barrier. Row out, coast and anchor, listening for the oars to fall quiet. Cast from the bank and boat, checking that the cast and float impact sound separately and that canceling the charge or casting into shore stays quiet. Land and release a trout to hear the splash on contact. Mute sound and repeat a few steps and a cast to confirm the toggle covers gameplay cues.
 
 ## Continue in Codex
 
@@ -68,6 +69,7 @@ Start with [AGENTS.md](AGENTS.md) and the [handoff](CODEX-HANDOFF.md). The [curr
 - `src/weather.js`: seeded weather schedule, transitions and manual override.
 - `src/rain.js`: batched near-camera rain streaks.
 - `src/audio.js`: opt-in Web Audio soundscape for wind, water, rain and birds.
+- `src/gameplay-audio.js`: reusable footfall, oar, cast and splash sounds routed through the same mixer.
 - `src/camera.js` and `src/walking.js`: follow and overview cameras, ground movement and the procedural walking pose.
 - `src/dinghy.js`: rowing, steering, buoyancy, hull clearance, anchoring, boarding and disembarking.
 - `src/dinghy-wake.js`: fading wake strips that follow the drawn water surface.

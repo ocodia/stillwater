@@ -1,5 +1,6 @@
 import { MathUtils } from '../assets/vendor/three.module.js';
 import { random } from './random.js';
+import { createGameplayAudio } from './gameplay-audio.js';
 
 const { clamp, lerp, smoothstep } = MathUtils;
 const muteFade = .18;
@@ -44,7 +45,7 @@ function noiseBed(context, buffer, destination, frequency, resonance, offset) {
  return { level: level.gain, cutoff: filter.frequency };
 }
 
-function createMixer(context, groundHeight) {
+function createMixer(context, groundHeight, camera) {
  const rng = random(629);
  const limiter = context.createDynamicsCompressor();
  limiter.threshold.value = -14;
@@ -58,6 +59,7 @@ function createMixer(context, groundHeight) {
  const windBed = noiseBed(context, texture, limiter, 330, .56, 0);
  const waterBed = noiseBed(context, texture, limiter, 710, .72, 2.17);
  const rainBed = noiseBed(context, noiseTexture(context, rng, 9, true), limiter, 2480, .65, 0);
+ const gameplay = createGameplayAudio(context, limiter, camera);
  const birdPan = context.createStereoPanner?.();
  const birds = context.createGain();
  birds.gain.value = 0;
@@ -106,12 +108,14 @@ function createMixer(context, groundHeight) {
  }
 
  return {
+  playCue: gameplay.play,
   setAudible(audible) {
    const now = context.currentTime;
    master.gain.cancelScheduledValues(now);
    master.gain.setTargetAtTime(audible ? .76 : 0, now, .026);
    if (!audible) {
     master.gain.setValueAtTime(0, now + muteFade);
+    gameplay.fadeOut(now);
     voice?.stop(now + .14);
     nextBird = now + 1.4;
    }
@@ -146,10 +150,11 @@ function createMixer(context, groundHeight) {
  };
 }
 
-export function connectLochAudio(button, groundHeight) {
+export function connectLochAudio(button, groundHeight, camera) {
  const AudioContext = globalThis.AudioContext ?? globalThis.webkitAudioContext;
  let context, mixer, enabled = false, request = 0, suspendTimer;
  const wantsSound = () => enabled && !document.hidden;
+ const canPlay = () => wantsSound() && context?.state === 'running';
 
  function updateButton(value) {
   enabled = value;
@@ -199,7 +204,7 @@ export function connectLochAudio(button, groundHeight) {
   if (!context) {
    try {
     context = new AudioContext();
-    mixer = createMixer(context, groundHeight);
+    mixer = createMixer(context, groundHeight, camera);
    } catch {
     context?.close().catch(() => {});
     unavailable();
@@ -212,8 +217,11 @@ export function connectLochAudio(button, groundHeight) {
  document.addEventListener('visibilitychange', syncPlayback);
 
  return {
+  playCue(cue, position, strength = 1) {
+   if (canPlay()) mixer.playCue(cue, position, strength);
+  },
   update(state, position, overview, aboard) {
-   if (wantsSound() && context?.state === 'running') mixer.update(state, position, overview, aboard);
+   if (canPlay()) mixer.update(state, position, overview, aboard);
   },
  };
 }

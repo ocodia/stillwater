@@ -45,7 +45,7 @@ function createRod(arm) {
  return { rod, handle };
 }
 
-export function createFishing(scene, world, groundHeight, water, onCatch = () => {}, dinghy = null) {
+export function createFishing(scene, world, groundHeight, water, onCatch = () => {}, dinghy = null, onCue) {
  const { bothy, fisherman, arms } = world;
  const spotX = bothy.minX - 4.7, spotZ = bothy.maxZ + 4;
  const arm = arms[1];
@@ -241,11 +241,16 @@ export function createFishing(scene, world, groundHeight, water, onCatch = () =>
   landing.y = water.surfaceHeight(landing.x, landing.z) + .09;
   flightTime = lerp(.92, 1.55, power);
   changeState('airborne');
+  onCue?.('cast', origin, lerp(.66, 1, power));
  }
 
- function startRipple(position) {
+ function startRipple(position, impact = 0) {
   splash.copy(position);
   rippleAge = 0;
+  if (impact && onCue) {
+   splash.y = water.surfaceHeight(splash.x, splash.z);
+   onCue('splash', splash, impact);
+  }
  }
 
  function noticeBait(x, z) {
@@ -307,7 +312,7 @@ export function createFishing(scene, world, groundHeight, water, onCatch = () =>
   inspectedFor += dt;
   if (inspectedFor >= inspectTime) {
    changeState('bite');
-   startRipple(float.position);
+   startRipple(float.position, .77);
   }
  }
 
@@ -367,7 +372,7 @@ export function createFishing(scene, world, groundHeight, water, onCatch = () =>
   const x = lerp(hookedAt.x, rodTip.x, towardBank) + Math.cos(castYaw) * thrash;
   const z = lerp(hookedAt.z, rodTip.z, towardBank) - Math.sin(castYaw) * thrash;
   float.position.set(x, water.surfaceHeight(x, z) + .06, z);
-  if (pulling && rippleAge >= .52) startRipple(float.position);
+  if (pulling && rippleAge >= .52) startRipple(float.position, .53);
  }
 
  function updateRelease() {
@@ -387,7 +392,7 @@ export function createFishing(scene, world, groundHeight, water, onCatch = () =>
    return;
   }
 
-  if (rippleAge === Infinity) startRipple(releasePoint);
+  if (rippleAge === Infinity) startRipple(releasePoint, .92);
   const progress = clamp((age - lowerTime) / swimAwayTime, 0, 1);
   const dive = smoothstep(progress, .24, 1);
   const swimX = fromBoat ? releaseDirection.x * swimAwayDistance : -swimAwayDistance;
@@ -464,7 +469,7 @@ export function createFishing(scene, world, groundHeight, water, onCatch = () =>
    if (progress === 1) {
     changeState('floating');
     settledFor = 0;
-    startRipple(landing);
+    startRipple(landing, lerp(.62, .88, power));
    }
   }
   if (state === 'floating' || state === 'investigating') {

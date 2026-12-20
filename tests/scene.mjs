@@ -9,8 +9,49 @@ import {createLochCamera} from '../src/camera.js';
 import {createFishing} from '../src/fishing.js';
 import {createEnvironment} from '../src/environment.js';
 import {createAtmosphere} from '../src/atmosphere.js';
+import {createWeather} from '../src/weather.js';
+
+const forecast = createWeather(42);
+const sameForecast = createWeather(42);
+const otherForecast = createWeather(12345);
+const conditionsSeen = new Set();
+let previousWeather = { ...forecast.update(0) };
+let seedChangedForecast = false;
+for (let second = 0; second < 1200; second++) {
+ const weather = forecast.update(1);
+ assert.deepEqual(weather, sameForecast.update(1), 'The same seed reproduces the weather schedule');
+ const otherWind = otherForecast.update(1).wind;
+ seedChangedForecast ||= weather.wind !== otherWind;
+ conditionsSeen.add(forecast.automaticCondition);
+ assert.ok(weather.cloudCover >= 0 && weather.cloudCover <= 1);
+ assert.ok(weather.precipitation >= 0 && weather.precipitation <= 1);
+ assert.ok(weather.visibility > 0 && weather.visibility <= 1);
+ assert.ok(weather.wind >= .4 && weather.wind <= 2.6);
+ assert.ok(Math.abs(weather.wind - previousWeather.wind) < .2, 'Natural winds change gradually');
+ assert.ok(Math.abs(weather.visibility - previousWeather.visibility) < .06, 'Natural visibility changes gradually');
+ previousWeather = { ...weather };
+}
+assert.ok(seedChangedForecast);
+assert.equal(conditionsSeen.size, 6);
+
+const manual = createWeather(42);
+const unaltered = createWeather(42);
+const clear = { ...manual.update(0) };
+manual.setOverride('Rain');
+assert.deepEqual(manual.update(0), clear, 'Selecting an override does not jump');
+const midRain = { ...manual.update(4) };
+assert.ok(midRain.precipitation > clear.precipitation && midRain.precipitation < .85);
+manual.setOverride('Mist');
+assert.deepEqual(manual.update(0), midRain, 'Interrupting a blend preserves the displayed weather');
+const mist = { ...manual.update(8) };
+assert.ok(mist.visibility < clear.visibility && mist.precipitation === 0);
+assert.deepEqual(manual.update(70), mist, 'The manual preset holds through forecast changes');
+manual.setOverride('Auto');
+assert.deepEqual(manual.update(0), mist, 'Resuming automatic weather does not jump');
+assert.deepEqual(manual.update(8), unaltered.update(90), 'Auto rejoins the independently advancing forecast');
 
 const environment = createEnvironment();
+environment.setWeatherOverride('Clear');
 assert.equal(environment.minute, 480, 'The loch starts at 08:00');
 environment.update(720);
 assert.equal(environment.minute, 840, 'Twelve real minutes advance six loch hours');
@@ -47,10 +88,13 @@ atmosphere.update(noon, testCamera);
 assert.ok(litWater.uniforms.ambientLight.value > nightWaterLight);
 assert.ok(litWater.uniforms.sunStrength.value > 0 && litWater.uniforms.sun.value.equals(noon.sunDirection));
 assert.ok(lightScene.fog.color.equals(noon.fog) && !noon.skyTop.equals(midnightSky));
-const clearWind = noon.wind;
-environment.toggleOvercast();
-assert.ok(environment.update(0).wind > clearWind);
+const clearFogDensity = lightScene.fog.density;
+environment.setWeatherOverride('Mist');
 assert.equal(environment.minute, 720, 'Changing the weather preset keeps the clock');
+const mistyNoon = environment.update(8);
+atmosphere.update(mistyNoon, testCamera);
+assert.ok(lightScene.fog.density > clearFogDensity);
+assert.equal(lightScene.fog.density, mistyNoon.fogDensity);
 
 assert.deepEqual([random(7)(),random(7)()], [random(7)(),random(7)()]);
 assert.ok(height(0,0)<0);
@@ -413,7 +457,16 @@ const anchorRope = scene.getObjectByName('Anchor rope');
 assert.equal(anchorRope.visible, true);
 const anchoredPosition = world.boat.position.clone();
 const anchoredHeading = dinghy.heading;
-rockDinghy(120, 1, 1);
+const rougheningWeather = createWeather();
+rougheningWeather.setOverride('Rain');
+for (let frame = 0; frame < 480; frame++) {
+ water.uniforms.wind.value = rougheningWeather.update(dt).wind;
+ rockDinghy(1, 1, 1);
+}
+assert.ok(water.uniforms.wind.value > 2.5, 'Wind builds while the boat is anchored');
+const waterVertex = water.mesh.geometry.attributes.position;
+const vertexX = waterVertex.getX(400), vertexZ = waterVertex.getZ(400);
+assert.ok(Math.abs(water.renderedHeight(vertexX, vertexZ) - water.surfaceHeight(vertexX, vertexZ)) < 1e-7);
 assert.equal(world.boat.position.x, anchoredPosition.x);
 assert.equal(world.boat.position.z, anchoredPosition.z);
 assert.equal(dinghy.heading, anchoredHeading);

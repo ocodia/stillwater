@@ -55,3 +55,8 @@ body.fishing #mobile,body.dinghy-transfer #mobile{display:none}
 #time-controls summary{padding:7px 9px;cursor:pointer}
 #loch-time{margin-left:4px;font-variant-numeric:tabular-nums}
 #time-slider{display:block;width:min(172px,50vw);margin:0 10px 9px;accent-color:#e7b842}
+
+#weather{font:inherit;color:#fff;color-scheme:dark;width:9.6em;padding:0 7px;border:1px solid #ffffff28;border-radius:9px;background:#172f30;cursor:pointer}
+#weather:hover,#weather:focus-visible{background:#274344}
+@media(max-width:500px){#weather{font-size:12px}}
+@media(max-width:360px){#controls{gap:2px;padding:4px}#controls button{padding-inline:5px}#weather{width:8.5em;padding-left:4px}}

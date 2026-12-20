@@ -200,9 +200,17 @@ try {
   updateDinghyControls();
  };
  $('#help').onclick=()=>$('#instructions').hidden=!$('#instructions').hidden;
- $('#weather').onclick = () => {
-  $('#weather span').textContent = environment.toggleOvercast() ? 'Overcast' : 'Clear';
- };
+ const weatherControl = $('#weather');
+ weatherControl.addEventListener('change', () => environment.setWeatherOverride(weatherControl.value));
+ weatherControl.addEventListener('focusin', clearMovement);
+ weatherControl.addEventListener('keydown', event => event.stopPropagation());
+ let displayedWeather;
+ function updateWeatherLabel() {
+  const condition = environment.automaticWeather;
+  if (condition === displayedWeather) return;
+  displayedWeather = condition;
+  weatherControl.options[0].textContent = `Auto · ${condition}`;
+ }
  const clock = $('#loch-time');
  const clockSlider = $('#time-slider');
  let displayedMinute;
@@ -231,15 +239,16 @@ try {
   const dt = Math.min(.05, elapsed);
   last = now;
   t += dt;
-  const day = environment.update(elapsed);
+  const conditions = environment.update(elapsed);
   updateClock();
+  updateWeatherLabel();
   const forward = Number(isMoving('w', 'arrowup')) - Number(isMoving('s', 'arrowdown'));
   const right = Number(isMoving('d', 'arrowright')) - Number(isMoving('a', 'arrowleft'));
   const dinghyState = dinghy.state;
   const atPlay = !cameraRig.isOverview && !catchLog.isOpen;
   if (atPlay && !fishing.active && dinghyState === 'ashore') walker.update(forward, right, cameraRig.yaw, dt);
   water.uniforms.time.value=t;
-  water.uniforms.wind.value = day.wind;
+  water.uniforms.wind.value = conditions.weather.wind;
   const rowing = atPlay && dinghyState === 'aboard' && !fishing.active;
   dinghy.update(t, dt, rowing ? forward : 0, rowing ? right : 0, fishing.active);
   if (!cameraRig.isOverview && dinghy.state !== dinghyState) {
@@ -247,7 +256,7 @@ try {
    if (dinghy.state === 'ashore') followPlayer();
   }
   cameraRig.update(forward, right, dt, dinghy.heading);
-  atmosphere.update(day, camera.position);
+  atmosphere.update(conditions, camera.position);
   if (!catchLog.isOpen) fishing.update(dt, cameraRig.yaw);
   fishingControls.update();
   updateDinghyControls();

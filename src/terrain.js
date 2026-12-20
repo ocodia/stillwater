@@ -1,5 +1,5 @@
 import * as T from '../assets/vendor/three.module.js';
-export function random(seed=42){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}}
+export { random } from './random.js';
 const s=Math.sin,c=Math.cos;
 export function shore(x,z){let angle=Math.atan2(z/520,x/240),r=Math.hypot(x/240,z/520);return r-(1+.075*s(angle*5)+.06*c(angle*3)+.025*s(angle*11))}
 export function height(x,z){

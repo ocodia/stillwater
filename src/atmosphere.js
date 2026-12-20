@@ -52,6 +52,7 @@ export function createAtmosphere(scene, water) {
    uniforms.glowStrength.value = state.sunGlow;
    uniforms.discStrength.value = state.sunDisc;
    fog.color.copy(state.fog);
+   fog.density = state.fogDensity;
    sun.position.copy(state.sunDirection);
    sun.color.copy(state.sunColor);
    sun.intensity = state.sunStrength;

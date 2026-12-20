@@ -1,4 +1,5 @@
 import { Color, MathUtils, Vector3 } from '../assets/vendor/three.module.js';
+import { createWeather } from './weather.js';
 
 const { euclideanModulo, lerp, smoothstep } = MathUtils;
 const minutesPerDay = 24 * 60;
@@ -26,17 +27,20 @@ const palettes = {
 const warmSun = new Color('#ffab62');
 const highSun = new Color('#fff0c8');
 const cloudTint = new Color('#a6b5c9');
+const nightCloudTint = new Color('#344359');
 const colorChannels = ['skyTop', 'horizon', 'fog', 'ambient'];
 
 export function createEnvironment() {
  let minute = 8 * 60;
- let overcast = false;
+ const weather = createWeather();
  const state = {
   skyTop: new Color(), horizon: new Color(), fog: new Color(), ambient: new Color(),
   sunColor: new Color(), sunDirection: new Vector3(),
-  ambientStrength: 0, sunStrength: 0, sunGlow: 0, sunDisc: 0, waterLight: 0, wind: 0,
+  ambientStrength: 0, sunStrength: 0, sunGlow: 0, sunDisc: 0, waterLight: 0, fogDensity: 0,
+  weather: null,
  };
  const twilightColor = new Color();
+ const overcastColor = new Color();
 
  function setMinute(value) {
   minute = euclideanModulo(value, minutesPerDay);
@@ -44,6 +48,8 @@ export function createEnvironment() {
 
  function update(seconds) {
   setMinute(minute + seconds * minutesPerDay / secondsPerDay);
+  state.weather = weather.update(seconds);
+  const { cloudCover, precipitation, visibility } = state.weather;
   const dayAngle = (minute / minutesPerDay - .25) * Math.PI * 2;
   const arc = Math.sin(dayAngle);
   const elevation = arc * Math.sin(solarInclination);
@@ -52,28 +58,29 @@ export function createEnvironment() {
   const twilight = smoothstep(elevation, -.33, -.04);
   const daylight = smoothstep(elevation, -.04, .5);
   const evening = .5 - .5 * Math.cos(dayAngle);
+  overcastColor.copy(nightCloudTint).lerp(cloudTint, twilight).multiplyScalar(1 - .24 * precipitation);
   for (const channel of colorChannels) {
    const color = state[channel].copy(palettes.night[channel]);
    twilightColor.copy(palettes.dawn[channel]).lerp(palettes.dusk[channel], evening);
    color.lerp(twilightColor, twilight).lerp(palettes.day[channel], daylight);
-   if (overcast) color.lerp(cloudTint, .34 * twilight);
+   color.lerp(overcastColor, .56 * cloudCover);
   }
   const directLight = smoothstep(elevation, 0, .42);
-  state.sunColor.copy(warmSun).lerp(highSun, daylight);
-  if (overcast) state.sunColor.lerp(cloudTint, .6);
-  state.sunStrength = directLight * (overcast ? .8 : 2.35);
-  state.sunGlow = twilight * (overcast ? .2 : 1);
-  state.sunDisc = smoothstep(elevation, -.035, .055) * (overcast ? .2 : 1);
-  state.ambientStrength = .62 + .4 * twilight + (overcast ? .65 : .98) * daylight;
-  state.waterLight = .13 + .34 * twilight + (overcast ? .34 : .53) * daylight;
-  state.wind = overcast ? 1.9 : .65;
+  state.sunColor.copy(warmSun).lerp(highSun, daylight).lerp(overcastColor, .6 * cloudCover);
+  state.sunStrength = directLight * lerp(2.35, .55, cloudCover);
+  state.sunGlow = twilight * lerp(1, .12, cloudCover);
+  state.sunDisc = smoothstep(elevation, -.035, .055) * (1 - cloudCover) ** 2;
+  state.ambientStrength = (.62 + .4 * twilight + lerp(.98, .62, cloudCover) * daylight) * (1 - .18 * precipitation);
+  state.waterLight = (.13 + .34 * twilight + lerp(.53, .31, cloudCover) * daylight) * (1 - .18 * precipitation);
+  state.fogDensity = lerp(.0011, .00205, 1 - visibility);
   return state;
  }
 
  return {
   get minute() { return Math.floor(minute); },
+  get automaticWeather() { return weather.automaticCondition; },
   setMinute,
-  toggleOvercast() { overcast = !overcast; return overcast; },
+  setWeatherOverride: weather.setOverride,
   update,
  };
 }

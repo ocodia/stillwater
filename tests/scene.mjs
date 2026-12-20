@@ -10,6 +10,7 @@ import {createFishing} from '../src/fishing.js';
 import {createEnvironment} from '../src/environment.js';
 import {createAtmosphere} from '../src/atmosphere.js';
 import {createWeather} from '../src/weather.js';
+import {createWildlife} from '../src/wildlife.js';
 
 const forecast = createWeather(42);
 const sameForecast = createWeather(42);
@@ -142,6 +143,53 @@ scene.traverse(o=>{if(o.isMesh){meshes++; triangles+=(o.geometry.index?.count??o
 assert.ok(meshes>30 && instances>500 && Number.isFinite(triangles));
 assert.ok(world.boat.isGroup);
 assert.match(water.mesh.material.fragmentShader, /^[ \t]*#include <tonemapping_fragment>$/m);
+
+const wildlifeScene = new T.Scene();
+const wildlifeWater = createWater(wildlifeScene);
+const wildlife = createWildlife(wildlifeScene, groundHeight, wildlifeWater, world);
+const wildlifeEnvironment = createEnvironment();
+const wildBirds = wildlifeScene.getObjectByName('Wild birds');
+const wildInsects = wildlifeScene.getObjectByName('Shoreline insects');
+const wildRise = wildlifeScene.getObjectByName('Wild fish rise rings');
+const wildBack = wildlifeScene.getObjectByName('Wild fish backs');
+function watchWildlife(seconds, overview = false) {
+ for (let frame = 0; frame < seconds * 20; frame++) {
+  wildlifeWater.uniforms.time.value += .05;
+  wildlife.update(wildlifeEnvironment.update(.05), world.spawn, .05, overview);
+ }
+}
+
+watchWildlife(2.3);
+assert.ok(wildBirds.count > 0 && wildInsects.count > 0, 'Calm daylight has birds and bank insects');
+assert.equal(wildRise.count, 1, 'An ambient rise can occur with no cast in progress');
+assert.equal(wildBack.count, 1);
+const wildlifeMatrix = new T.Matrix4();
+wildRise.getMatrixAt(0, wildlifeMatrix);
+const risePosition = new T.Vector3().setFromMatrixPosition(wildlifeMatrix);
+assert.ok(groundHeight(risePosition.x, risePosition.z) < -.6, 'Fish rise in water');
+assert.ok(Math.abs(risePosition.y - wildlifeWater.renderedHeight(risePosition.x, risePosition.z) - .037) < .001);
+wildBirds.getMatrixAt(0, wildlifeMatrix);
+const initialFlight = wildlifeMatrix.clone();
+watchWildlife(.5);
+wildBirds.getMatrixAt(0, wildlifeMatrix);
+assert.ok(!wildlifeMatrix.equals(initialFlight), 'Birds follow their flight paths');
+wildlife.setQuality('Eco');
+watchWildlife(.05);
+assert.ok(wildBirds.count <= 7 && wildInsects.count <= 10, 'Eco caps visible wildlife');
+watchWildlife(.05, true);
+assert.equal(wildInsects.count, 0);
+assert.equal(wildRise.count, 0);
+wildlifeEnvironment.setWeatherOverride('Rain');
+watchWildlife(11);
+assert.equal(wildBirds.count, 0, 'Heavy rain quiets bird activity');
+assert.equal(wildInsects.count, 0);
+assert.equal(wildRise.count, 0);
+wildlifeEnvironment.setWeatherOverride('Clear');
+wildlifeEnvironment.setMinute(0);
+watchWildlife(12);
+assert.equal(wildBirds.count, 0, 'The daytime birds settle after dark');
+assert.equal(wildInsects.count, 0);
+assert.equal(wildRise.count, 0);
 
 const cueEvents = [];
 const recordCue = (name, position, strength) => cueEvents.push({ name, position: position.clone(), strength });

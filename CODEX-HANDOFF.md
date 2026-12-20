@@ -1,6 +1,6 @@
 # Stillwater: Codex handoff
 
-The v0.6.4 prototype adds opt-in loch ambience and gameplay sounds to the changing weather and bank and dinghy catch-and-release loops. Start with [README.md](README.md), [the current roadmap](ROADMAP.md), [the original game design](docs/GAME-DESIGN.md), [the art direction](docs/CONCEPT-NOTES.md) and [the local references](reference/README.md).
+The v0.6.5 prototype adds visible birds, shoreline insects and fish rises to the changing weather, opt-in audio and bank and dinghy catch-and-release loops. Start with [README.md](README.md), [the current roadmap](ROADMAP.md), [the original game design](docs/GAME-DESIGN.md), [the art direction](docs/CONCEPT-NOTES.md) and [the local references](reference/README.md).
 
 ## Run on Mini
 
@@ -18,6 +18,7 @@ To hook a trout, let the bait settle and wait for the trout to approach. Press S
 
 ## Scope and design decisions
 
+- **v0.6.5, Wildlife** uses seeded flocks and insects based near the sampled shoreline. Daylight, wind, visibility and precipitation control activity. Eco and High change the number of visible birds and insects. A separate timer occasionally produces a briefly visible fish back and two soft rings over nearby open water. The rise follows the rendered wave and runs independently of the rod and trout encounters.
 - **v0.6.4, Sound of the Loch** creates its Web Audio mixer after the player selects **Sound off**. Three reusable stereo loops produce wind, lapping water and textured rain. Bird phrases use a single short, panned voice at a time. The interpolated weather controls wind and rain, shore proximity controls the water mix, and solar elevation and weather control bird activity. Overview softens the nearby sounds. Muting and hiding the tab fade the output and suspend the context. A reload starts with sound off.
 - **Gameplay cues** use five locally synthesised samples and at most eight concurrent one-shot voices, routed through the existing opt-in mixer. The walker emits wood or bank footfalls when its walk cycle advances. The dinghy emits an oar cue on each deployed blade's dip. Fishing emits cues when a cast launches, the float hits the water, a trout bites or pulls at the surface, and a released trout re-enters the loch. Cue position controls volume and stereo pan relative to the camera.
 - **v0.6.3, Wind and Rain** drifts two procedural layers in the existing sky shader. Wind also slants near-camera rain, drawn in one pass from a fixed buffer. Precipitation controls the amount of rain and the density of the shader rings on the loch. The rings affect shading and preserve the shared wave height used by the float, boat and wake. Eco draws fewer streaks and uses one ring layer. Auto and High use two ring layers. Overview retains clouds and fog while near-camera rain fades out at altitude.
@@ -37,5 +38,6 @@ To hook a trout, let the bait settle and wait for the trout to approach. Press S
 - **v0.1, The Loch:** The procedural loch, moving water, scenery, rocking dinghy, lighting and quality presets, and performance readout form the rendering baseline.
 - **Selected fisherman:** Style A, a minimalist elongated silhouette with a mustard-yellow coat. Use the art sheets as references, not as final in-game models.
 - **Verification for v0.6.4** includes scene tests for footfalls, rowing, successful and blocked casts, and trout release timing. Chrome smoke checks verified opt-in and mute, the two footstep sounds, oar dips and quiet coasting, cast and impact timing, a rainy boat catch and release, catch-log persistence, a dusk bank cast, and the 320-pixel layout. The full manual checklist and physical touchscreen playtesting remain pending.
-- **Next: v0.6.5, Wildlife.** Add visible birds, shoreline insects and occasional fish rises. The motorised skiff is deferred. [v0.6 implementation plan](docs/V0.6-PLAN.md)
+- **Verification for v0.6.5** covers daylight and weather activity, motion, Eco limits, the wave-aligned rise and Overview in scene tests. Chrome checks covered the jetty flock and rise, rain and night rendering, all three quality settings, both fishing routes, sound cues and catch-log persistence. The full manual checklist and physical touchscreen playtesting remain pending.
+- **Next: v0.6.6, Integration and Balance.** Add adjustable time and ambient audio, then test and profile the combined systems. The motorised skiff is deferred. [v0.6 implementation plan](docs/V0.6-PLAN.md)
 - **Technical direction:** No-build JavaScript ES modules and locally bundled Three.js/WebGL for this prototype. Blender to GLB/glTF is the planned bespoke asset pipeline, not a v0.1 runtime dependency. Preserve mobile performance from the outset.

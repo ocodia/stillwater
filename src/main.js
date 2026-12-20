@@ -11,6 +11,7 @@ import {connectCatchLog} from './catch-log.js';
 import {createEnvironment} from './environment.js';
 import {createAtmosphere} from './atmosphere.js';
 import {connectLochAudio} from './audio.js';
+import {createWildlife} from './wildlife.js';
 const $=s=>document.querySelector(s);
 const dinghyActionText = {
  ashore: 'Board dinghy',
@@ -26,6 +27,7 @@ try {
  const water = createWater(scene), world = populate(scene, groundHeight);
  const environment = createEnvironment();
  const atmosphere = createAtmosphere(scene, water);
+ const wildlife = createWildlife(scene, groundHeight, water, world);
  const lochAudio = connectLochAudio($('#loch-sound'), groundHeight, camera);
  const walker = createWalker(world, groundHeight, lochAudio.playCue);
  const dinghy = createDinghy(world, water, groundHeight, lochAudio.playCue);
@@ -242,6 +244,7 @@ try {
   renderer.setPixelRatio(quality === 'Eco' ? .8 : Math.min(devicePixelRatio, quality === 'High' ? 2 : 1.5));
   renderer.setSize(innerWidth, innerHeight);
   atmosphere.setQuality(quality);
+  wildlife.setQuality(quality);
  };
  addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
  let last=performance.now(),frames=0,report=last,t=0;
@@ -268,6 +271,7 @@ try {
   }
   cameraRig.update(forward, right, dt, dinghy.heading);
   atmosphere.update(conditions, camera.position, dt);
+  wildlife.update(conditions, walker.position, dt, cameraRig.isOverview);
   lochAudio.update(conditions, walker.position, cameraRig.isOverview, dinghy.state === 'aboard');
   if (!catchLog.isOpen) fishing.update(dt, cameraRig.yaw);
   fishingControls.update();

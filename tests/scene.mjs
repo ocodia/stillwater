@@ -65,6 +65,25 @@ assert.equal(environment.minute, 0);
 assert.ok(atMidnight.skyTop.equals(midnightSky), 'The night palette is continuous across midnight');
 assert.ok(atMidnight.sunDirection.distanceTo(beforeMidnightSun) < .005);
 
+const pacedEnvironment = createEnvironment();
+pacedEnvironment.setTimeRate(.5);
+pacedEnvironment.update(120);
+assert.equal(pacedEnvironment.minute, 510, 'Slow advances the clock at half speed');
+pacedEnvironment.setTimeRate(0);
+const pausedSun = pacedEnvironment.update(0).sunDirection.clone();
+pacedEnvironment.setWeatherOverride('Rain');
+const pausedWeather = pacedEnvironment.update(60);
+assert.equal(pacedEnvironment.minute, 510, 'Paused holds the selected time');
+assert.ok(pausedWeather.sunDirection.equals(pausedSun));
+assert.ok(pausedWeather.weather.precipitation > .8, 'Weather advances with the clock paused');
+pacedEnvironment.setMinute(1439);
+pacedEnvironment.update(120);
+assert.equal(pacedEnvironment.minute, 1439, 'The time slider still works while paused');
+pacedEnvironment.setTimeRate(1);
+assert.equal(pacedEnvironment.minute, 1439, 'Changing clock speed preserves the selected time');
+pacedEnvironment.update(2);
+assert.equal(pacedEnvironment.minute, 0, 'Normal time resumes and crosses midnight');
+
 const lightScene = new T.Scene();
 const litWater = createWater(lightScene);
 const atmosphere = createAtmosphere(lightScene, litWater);

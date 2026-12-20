@@ -1,15 +1,26 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#286d72"><title>Stillwater | A Living World</title><link rel="stylesheet" href="style.css"></head><body>
 <main id="view" aria-label="Interactive three-dimensional loch"></main>
-<header><h1>Stillwater</h1><span>A Living World · v0.6.5</span>
- <details id="time-controls">
+<header><h1>Stillwater</h1><span>A Living World · v0.6.6</span>
+ <details id="time-controls" name="loch-settings">
   <summary>Loch time <time id="loch-time" datetime="08:00">08:00</time></summary>
   <input id="time-slider" type="range" min="0" max="1439" value="480" aria-label="Time of day" aria-valuetext="08:00">
+  <label>Clock speed
+   <select id="clock-speed" autocomplete="off">
+    <option value="1">Normal</option>
+    <option value="0.5">Slow</option>
+    <option value="0">Paused</option>
+   </select>
+  </label>
  </details>
 </header>
 <div id="loading" role="status">Entering the loch…</div>
 <div id="corner-actions">
  <button id="catch-log-open" aria-haspopup="dialog" aria-controls="catch-log">Catch log</button>
  <button id="loch-sound" type="button" aria-label="Loch sound" aria-pressed="false">Sound off</button>
+ <details id="ambient-controls" name="loch-settings">
+  <summary>Ambient <span id="ambient-level">100%</span></summary>
+  <input id="ambient-slider" type="range" min="0" max="100" value="100" autocomplete="off" aria-label="Ambient volume" aria-valuetext="100%">
+ </details>
 </div>
 <div id="controls">
  <button id="home" aria-label="Return to the jetty">⌂ <span>Jetty</span></button>

@@ -32,6 +32,7 @@ const colorChannels = ['skyTop', 'horizon', 'fog', 'ambient'];
 
 export function createEnvironment() {
  let minute = 8 * 60;
+ let timeRate = 1;
  const weather = createWeather();
  const state = {
   skyTop: new Color(), horizon: new Color(), fog: new Color(), ambient: new Color(),
@@ -47,7 +48,7 @@ export function createEnvironment() {
  }
 
  function update(seconds) {
-  setMinute(minute + seconds * minutesPerDay / secondsPerDay);
+  setMinute(minute + seconds * timeRate * minutesPerDay / secondsPerDay);
   state.weather = weather.update(seconds);
   const { cloudCover, precipitation, visibility } = state.weather;
   const dayAngle = (minute / minutesPerDay - .25) * Math.PI * 2;
@@ -80,6 +81,9 @@ export function createEnvironment() {
   get minute() { return Math.floor(minute); },
   get automaticWeather() { return weather.automaticCondition; },
   setMinute,
+  setTimeRate(rate) {
+   if (Number.isFinite(rate) && rate >= 0) timeRate = rate;
+  },
   setWeatherOverride: weather.setOverride,
   update,
  };

@@ -1,4 +1,4 @@
-# Stillwater · v0.6.5 Wildlife
+# Stillwater · v0.6.6 Integration and Balance
 
 A no-build 3D Scottish loch prototype. Row the dinghy out from the jetty, anchor and fish for brown trout anywhere suitable on the loch, or walk to the bothy bank. Overview shows the loch from above.
 
@@ -17,7 +17,7 @@ Open [Stillwater on Mini](http://127.0.0.1:8011/) in a browser with WebGL 2. No 
 
 Walk with WASD, the arrow keys or the on-screen arrows. Drag to orbit around the fisherman and scroll or pinch to zoom. Select Overview for the full loch and use the movement controls to pan. Select Overview again to return to the fisherman where you left him. Jetty resets the fisherman to the start. Auto cycles rendering quality.
 
-The loch starts at 08:00 and passes through a full day in 48 real minutes. Expand **Loch time** and move the slider to visit any time of day. Jetty and Overview preserve the time and weather.
+The loch starts at 08:00. Expand **Loch time** to set the time directly or choose **Normal** (48 minutes per day), **Slow** (96 minutes per day), or **Paused**. You can set the time while paused. Weather and play continue at their usual pace. Jetty and Overview preserve the time, clock speed and weather.
 
 The **Weather** menu starts in **Auto** and shows the current conditions. The forecast gradually changes cloud cover, wind, visibility and lighting. Select **Clear**, **Cloudy**, **Overcast**, **Mist**, **Drizzle** or **Rain** to hold those conditions. Switching presets or returning to **Auto** takes eight seconds.
 
@@ -25,7 +25,7 @@ Clouds drift with the wind. Choose **Drizzle** or **Rain** and look across the l
 
 Watch for flocks over the loch, small insects fluttering over the bank and an occasional fish back and pair of rings at the surface. These are easiest to see in calm daylight. Night and heavy rain quiet the wildlife. Ambient rises can occur while you are walking or rowing, and the larger splash at your float still signals a bite.
 
-Select **Sound off** to enable the loch soundscape and gameplay cues. Listen for different footfalls on the jetty and bank, oars dipping into the loch, the cast, and splashes as the float and trout hit the water. Water ambience is clearest near the shore or on the loch, and birds are most active in mild daylight. Select **Sound on** to mute all sounds. Audio pauses when the tab is hidden and a reload starts silent.
+Select **Sound off** to enable the loch soundscape and gameplay cues. Expand **Ambient** to set the level of wind, water, rain and birds. At 0% the gameplay cues are still audible. Listen for different footfalls on the jetty and bank, oars dipping into the loch, the cast, and splashes as the float and trout hit the water. Water ambience is clearest near the shore or on the loch, and birds are most active in mild daylight. Select **Sound on** to mute all sounds. Audio pauses when the tab is hidden. A reload starts silent with the ambient level at 100%.
 
 From the jetty start, walk a few steps toward shore until **Board dinghy** appears. Select it or press **E** to get in. Hold **W** to row forward or **S** to row backward, and use **A / D** to turn. The arrows and on-screen controls work the same way. Release the controls to coast.
 
@@ -61,6 +61,7 @@ Select **Leave** or press **E** or **Esc** to return to walking or the anchored 
 12. Confirm the game starts silent. Select **Sound off** and listen near the jetty in Clear morning weather. Choose Rain and wait for the rain sound to build. Set the clock to midnight and listen for the bird calls to fade. Toggle Overview and check that the water and rain soften. Hide and restore the tab, then mute and re-enable sound. Reload and confirm the game starts with sound off.
 13. With sound enabled, walk from the jetty onto the bank. Listen for the change in footfalls and check that they stop at a barrier. Row out, coast and anchor, listening for the oars to fall quiet. Cast from the bank and boat, checking that the cast and float impact sound separately and that canceling the charge or casting into shore stays quiet. Land and release a trout to hear the splash on contact. Mute sound and repeat a few steps and a cast to confirm the toggle covers gameplay cues.
 14. Choose Clear in morning light and watch from the jetty. Look for the near-shore flock, insects along the bank and a brief fish rise with two soft rings. Switch to Rain and let the weather settle, then try Clear at midnight. Return to morning and check that activity picks up again. Check Eco and High and cast from both the bank and the dinghy. The float and bite splash should still be easy to follow.
+15. Open **Loch time** and compare Normal and Slow. Pause at 23:59, use the time slider, then resume and check midnight rollover. Change the weather and try fishing with the clock paused. Set **Ambient** to 0% with sound enabled and check that footsteps or casts still sound. Raise the level and listen for the ambience to fade in. Set the volume again with sound off, then opt in and check that it starts at the chosen level.
 
 ## Continue in Codex
 

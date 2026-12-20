@@ -45,7 +45,7 @@ function noiseBed(context, buffer, destination, frequency, resonance, offset) {
  return { level: level.gain, cutoff: filter.frequency };
 }
 
-function createMixer(context, groundHeight, camera) {
+function createMixer(context, groundHeight, camera, initialAmbientVolume) {
  const rng = random(629);
  const limiter = context.createDynamicsCompressor();
  limiter.threshold.value = -14;
@@ -54,19 +54,23 @@ function createMixer(context, groundHeight, camera) {
  master.gain.value = 0;
  limiter.connect(master);
  master.connect(context.destination);
+ const ambience = context.createGain();
+ let ambientVolume = initialAmbientVolume;
+ ambience.gain.value = ambientVolume;
+ ambience.connect(limiter);
 
  const texture = noiseTexture(context, rng, 6);
- const windBed = noiseBed(context, texture, limiter, 330, .56, 0);
- const waterBed = noiseBed(context, texture, limiter, 710, .72, 2.17);
- const rainBed = noiseBed(context, noiseTexture(context, rng, 9, true), limiter, 2480, .65, 0);
+ const windBed = noiseBed(context, texture, ambience, 330, .56, 0);
+ const waterBed = noiseBed(context, texture, ambience, 710, .72, 2.17);
+ const rainBed = noiseBed(context, noiseTexture(context, rng, 9, true), ambience, 2480, .65, 0);
  const gameplay = createGameplayAudio(context, limiter, camera);
  const birdPan = context.createStereoPanner?.();
  const birds = context.createGain();
  birds.gain.value = 0;
  if (birdPan) {
   birds.connect(birdPan);
-  birdPan.connect(limiter);
- } else birds.connect(limiter);
+  birdPan.connect(ambience);
+ } else birds.connect(ambience);
  let voice, nextBird = context.currentTime + 1.4, nextMix = 0;
 
  function nearWater(x, z, distance) {
@@ -109,6 +113,13 @@ function createMixer(context, groundHeight, camera) {
 
  return {
   playCue: gameplay.play,
+  setAmbientVolume(volume) {
+   ambientVolume = volume;
+   const now = context.currentTime;
+   ambience.gain.cancelScheduledValues(now);
+   if (context.state === 'running') ambience.gain.setTargetAtTime(volume, now, .045);
+   else ambience.gain.setValueAtTime(volume, now);
+  },
   setAudible(audible) {
    const now = context.currentTime;
    master.gain.cancelScheduledValues(now);
@@ -142,7 +153,7 @@ function createMixer(context, groundHeight, camera) {
    const activity = clamp(daylight * (1 - precipitation) ** 2 * (1 - .44 * windiness), 0, 1);
    const listeningDistance = overview ? .27 : aboard ? .52 : 1;
    birds.gain.setTargetAtTime(activity * listeningDistance, now, .4);
-   if (!voice && now >= nextBird && activity > .09) {
+   if (ambientVolume > 0 && !voice && now >= nextBird && activity > .09) {
     chirp(now);
     nextBird = now + lerp(17, 4, activity) + rng() * 5;
    }
@@ -153,6 +164,7 @@ function createMixer(context, groundHeight, camera) {
 export function connectLochAudio(button, groundHeight, camera) {
  const AudioContext = globalThis.AudioContext ?? globalThis.webkitAudioContext;
  let context, mixer, enabled = false, request = 0, suspendTimer;
+ let ambientVolume = 1;
  const wantsSound = () => enabled && !document.hidden;
  const canPlay = () => wantsSound() && context?.state === 'running';
 
@@ -204,7 +216,7 @@ export function connectLochAudio(button, groundHeight, camera) {
   if (!context) {
    try {
     context = new AudioContext();
-    mixer = createMixer(context, groundHeight, camera);
+    mixer = createMixer(context, groundHeight, camera, ambientVolume);
    } catch {
     context?.close().catch(() => {});
     unavailable();
@@ -217,6 +229,11 @@ export function connectLochAudio(button, groundHeight, camera) {
  document.addEventListener('visibilitychange', syncPlayback);
 
  return {
+  setAmbientVolume(volume) {
+   if (!Number.isFinite(volume)) return;
+   ambientVolume = clamp(volume, 0, 1);
+   mixer?.setAmbientVolume(ambientVolume);
+  },
   playCue(cue, position, strength = 1) {
    if (canPlay()) mixer.playCue(cue, position, strength);
   },

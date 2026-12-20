@@ -232,9 +232,20 @@ try {
   environment.setMinute(clockSlider.valueAsNumber);
   updateClock();
  });
- const timeControls = $('#time-controls');
- timeControls.addEventListener('focusin', clearMovement);
- timeControls.addEventListener('keydown', event => event.stopPropagation());
+ const clockSpeed = $('#clock-speed');
+ clockSpeed.addEventListener('change', () => environment.setTimeRate(Number(clockSpeed.value)));
+ const ambientSlider = $('#ambient-slider');
+ const ambientLevel = $('#ambient-level');
+ ambientSlider.addEventListener('input', () => {
+  const volume = ambientSlider.valueAsNumber;
+  lochAudio.setAmbientVolume(volume / 100);
+  ambientLevel.textContent = `${volume}%`;
+  ambientSlider.setAttribute('aria-valuetext', ambientLevel.textContent);
+ });
+ for (const panel of document.querySelectorAll('details[name="loch-settings"]')) {
+  panel.addEventListener('focusin', clearMovement);
+  panel.addEventListener('keydown', event => event.stopPropagation());
+ }
  let qualityIndex = 0;
  const qualities = ['Auto', 'Eco', 'High'];
  $('#quality').onclick = () => {

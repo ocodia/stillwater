@@ -11,14 +11,14 @@ This page tracks what is playable and what is next. The [original design and det
 | **v0.3 · The First Cast** | Playable: aim, charge a cast and retrieve the float from the bothy bank spot. |
 | **v0.4 · The First Catch** | The bothy-bank catch-and-release loop is playable. A brown trout finds settled bait and can be hooked, fought, landed and returned to the loch. Landed fish show a catch summary and remain in the local catch log after release. Physical touchscreen playtesting is pending. |
 | **v0.5 · On the Water** | Playable: row, steer, anchor, fish from the dinghy, land and release trout, and return to the jetty. Boat catches record their loch coordinates. The motorised skiff and physical touchscreen testing remain pending. |
-| **v0.6 · A Living World** | The day/night cycle, gradual weather, opt-in sound and visible wildlife are playable. The clock has speed and pause controls, and ambience has its own volume. Combined balance and hardware profiling are pending. |
+| **v0.6 · A Living World** | The day/night cycle, gradual weather, opt-in sound and visible wildlife are playable. The clock has speed and pause controls, and ambience has its own volume. The combined regression and desktop and tablet simulator profiles are complete. |
 | **v0.7 · Beneath the Surface** | Planned: depth-aware underwater view, habitats, more species and fishing techniques. |
 | **v0.8 · Discovery** | Planned: interactive map, journal, discoveries and equipment progression. |
 | **v0.9 · Polish** | Planned: performance, accessibility, touch, offline support and device testing. |
 | **v1.0 · Stillwater** | Target: one complete loch with a living ecosystem, three boats, twelve fish species and persistent progression. |
 
-## Next in v0.6.6
+## Next: v0.7
 
-Finish the combined regression checks and profile desktop and tablet before v0.7. Physical touchscreen playtesting is pending. The motorised skiff from the original v0.5 design is deferred. [v0.6 implementation plan](docs/V0.6-PLAN.md)
+Begin Beneath the Surface with a depth-aware underwater view. Physical touchscreen playtesting remains pending. The motorised skiff from the original v0.5 design is deferred. [v0.6.6 verification report](docs/V0.6.6-VERIFICATION.md)
 
 After a milestone changes, update this page and `CODEX-HANDOFF.md` in the same change. Keep the original design checklist as the historical plan.

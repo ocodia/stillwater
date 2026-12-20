@@ -47,6 +47,8 @@ Select **Leave** or press **E** or **Esc** to return to walking or the anchored 
 
 ## Checks before and after a change
 
+See the [v0.6.6 verification report](docs/V0.6.6-VERIFICATION.md) for the combined regression and the desktop and tablet simulator measurements.
+
 1. Run `node tests/scene.mjs` (or `npm test`) from the project root. This checks the loch clock and lighting, scene generation, the walking route, dinghy boarding and disembarking, and bank and boat catch-and-release.
 2. Open the local URL. Confirm the loading message clears, the loch and water render, the boat rocks at the jetty, and the FPS/draw counter updates.
 3. From the starting view, walk forward along the centre of the jetty until both feet are on the bank. Turn right toward the bothy, approach its door, then walk back onto the jetty. Check the deck edge, the wall and the follow camera on the turn. Toggle Overview at the bothy and check it returns to the same position. Try Jetty, orbit, zoom, lighting and quality. Check the browser console for errors. After changing touch input, also try the touch arrows and pinch on a touch device.

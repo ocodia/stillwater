@@ -231,7 +231,16 @@ try {
  const timeControls = $('#time-controls');
  timeControls.addEventListener('focusin', clearMovement);
  timeControls.addEventListener('keydown', event => event.stopPropagation());
- let q=0,qs=['Auto','Eco','High'];$('#quality').onclick=()=>{q=(q+1)%3;$('#quality span').textContent=qs[q];renderer.setPixelRatio(q===1?.8:q===2?Math.min(devicePixelRatio,2):Math.min(devicePixelRatio,1.5));renderer.setSize(innerWidth,innerHeight)};
+ let qualityIndex = 0;
+ const qualities = ['Auto', 'Eco', 'High'];
+ $('#quality').onclick = () => {
+  qualityIndex = (qualityIndex + 1) % qualities.length;
+  const quality = qualities[qualityIndex];
+  $('#quality span').textContent = quality;
+  renderer.setPixelRatio(quality === 'Eco' ? .8 : Math.min(devicePixelRatio, quality === 'High' ? 2 : 1.5));
+  renderer.setSize(innerWidth, innerHeight);
+  atmosphere.setQuality(quality);
+ };
  addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
  let last=performance.now(),frames=0,report=last,t=0;
  renderer.setAnimationLoop(now => {
@@ -256,7 +265,7 @@ try {
    if (dinghy.state === 'ashore') followPlayer();
   }
   cameraRig.update(forward, right, dt, dinghy.heading);
-  atmosphere.update(conditions, camera.position);
+  atmosphere.update(conditions, camera.position, dt);
   if (!catchLog.isOpen) fishing.update(dt, cameraRig.yaw);
   fishingControls.update();
   updateDinghyControls();

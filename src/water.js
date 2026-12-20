@@ -9,6 +9,7 @@ export function createWater(scene){
   time: { value: 0 }, wind: { value: .8 }, sky: { value: new T.Color('#b9d7d4') },
   sun: { value: new T.Vector3(-.45, .5, .3).normalize() }, sunColor: { value: new T.Color('#fff0c8') },
   sunStrength: { value: 1 }, ambientLight: { value: 1 },
+  precipitation: { value: 0 }, fineRainRipples: { value: true },
  };
  const material=new T.ShaderMaterial({uniforms,fog:true,vertexShader:`
  #include <fog_pars_vertex>
@@ -32,9 +33,29 @@ export function createWater(scene){
  }`,
  fragmentShader:`
  #include <fog_pars_fragment>
- uniform float time, sunStrength, ambientLight;
+ uniform float time, sunStrength, ambientLight, precipitation;
+ uniform bool fineRainRipples;
  uniform vec3 sky, sun, sunColor;
  varying vec3 world, vNormal;
+ vec2 rainHash(vec2 p){
+  vec3 h = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973));
+  h += dot(h, h.yzx + 33.33);
+  return fract((h.xx + h.yz) * h.zy);
+ }
+ float rainRing(vec2 grid, float antialias){
+  vec2 cell = floor(grid);
+  vec2 seed = rainHash(cell);
+  float clock = time * mix(.96, 1.55, seed.x) + seed.y;
+  float age = fract(clock);
+  vec2 drop = rainHash(cell + floor(clock) * vec2(19.1, 5.7));
+  vec2 center = mix(vec2(.34), vec2(.66), drop);
+  float radius = mix(.025, .23, age);
+  float band = abs(length(fract(grid) - center) - radius);
+  float ring = 1. - smoothstep(.009, .024 + antialias, band);
+  float life = smoothstep(0., .1, age) * (1. - smoothstep(.28, 1., age));
+  float dropOpacity = smoothstep(0., .19, precipitation - drop.y * .85);
+  return ring * life * dropOpacity;
+ }
  void main(){
   vec2 p = world.xz;
   float angle = atan(p.y / 520., p.x / 240.);
@@ -52,6 +73,17 @@ export function createWater(scene){
   color += sunColor * shine * sunStrength * .19 + ripple * .014 * ambientLight;
   float border = exp(-depth * 2.) * (.5 + .5 * sin(p.x * .49 + p.y * .61 + time * .7));
   color = mix(color, vec3(.52, .65, .53) * ambientLight, border * .16);
+  if (precipitation > 0.){
+   float footprint = max(length(dFdx(p)), length(dFdy(p)));
+   float fade = (1. - smoothstep(.038, .19, footprint)) *
+     (1. - smoothstep(14., 38., length(cameraPosition - world)));
+   if (fade > 0.){
+    float antialias = min(.045, footprint * .7);
+    float rings = rainRing(p * 1.55, antialias);
+    if (fineRainRipples) rings += .58 * rainRing(p * 2.1 + vec2(7.3, 19.2), antialias);
+    color += mix(vec3(.032, .057, .076), vec3(.21, .24, .25), ambientLight) * rings * fade * .51;
+   }
+  }
   gl_FragColor = vec4(color, 1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

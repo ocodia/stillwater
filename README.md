@@ -1,4 +1,4 @@
-# Stillwater · v0.6.2 Changing Weather
+# Stillwater · v0.6.3 Wind and Rain
 
 A no-build 3D Scottish loch prototype. Row the dinghy out from the jetty, anchor and fish for brown trout anywhere suitable on the loch, or walk to the bothy bank. Overview shows the loch from above.
 
@@ -19,7 +19,9 @@ Walk with WASD, the arrow keys or the on-screen arrows. Drag to orbit around the
 
 The loch starts at 08:00 and passes through a full day in 48 real minutes. Expand **Loch time** and move the slider to visit any time of day. Jetty and Overview preserve the time and weather.
 
-The **Weather** menu starts in **Auto** and shows the current conditions. The forecast gradually changes cloud cover, wind, visibility and lighting. Select **Clear**, **Cloudy**, **Overcast**, **Mist**, **Drizzle** or **Rain** to hold those conditions. Switching presets or returning to **Auto** takes eight seconds. Visible rain streaks and rain ripples are planned for v0.6.3.
+The **Weather** menu starts in **Auto** and shows the current conditions. The forecast gradually changes cloud cover, wind, visibility and lighting. Select **Clear**, **Cloudy**, **Overcast**, **Mist**, **Drizzle** or **Rain** to hold those conditions. Switching presets or returning to **Auto** takes eight seconds.
+
+Clouds drift with the wind. Choose **Drizzle** or **Rain** and look across the loch for wind-slanted streaks and expanding rings on the water. **Eco** reduces rain detail, and **High** draws more streaks.
 
 From the jetty start, walk a few steps toward shore until **Board dinghy** appears. Select it or press **E** to get in. Hold **W** to row forward or **S** to row backward, and use **A / D** to turn. The arrows and on-screen controls work the same way. Release the controls to coast.
 
@@ -51,6 +53,7 @@ Select **Leave** or press **E** or **Esc** to return to walking or the anchored 
 8. Row into open water and slow down. Drop anchor with Q or the button; confirm rowing and steering do not move the hull, waves still rock it and the wake disappears. Enter Fish and aim in multiple directions. Cast towards open water and verify the bait, bite and fight. Try casting towards shore when close enough; confirm the guidance to aim towards open water appears if the cast is obstructed. Land and release a trout, check that it enters the water beside the boat, and confirm its catch log entry shows loch coordinates and survives reload. Leave fishing and use Overview, then return and check the boat stays anchored. Raise anchor and row again. Try Jetty while anchored. Repeat anchor and fishing controls on a touchscreen.
 9. Move the **Loch time** slider through dawn, noon, dusk and night. Check that the sun, sky, fog and water change together and that the fisherman and float remain visible at night. Set 23:59 and watch the clock pass through midnight. Try Overview and Jetty and confirm the clock keeps advancing. Cast from the bank at dusk and land and release a trout from the boat at night.
 10. Leave **Weather** in Auto for about a minute and watch the sky and water change. Choose Mist and check that the hills fade gradually. Switch to Rain before the mist transition finishes, and check that the waves rise smoothly. Try a cast during a weather transition from the bank and while anchored. Check that the float follows the water, the anchor holds position, and the catch can be released and saved. Return to **Auto** and check that the forecast resumes from the conditions already on screen.
+11. Look across the loch in Cloudy and watch the two cloud layers drift. Compare Drizzle and Rain at the jetty and in the dinghy. Check that streaks lean with the wind and that the small rain rings leave the float and bite splash readable. Try each quality preset, then switch to Clear and watch both effects fade out.
 
 ## Continue in Codex
 
@@ -60,6 +63,7 @@ Start with [AGENTS.md](AGENTS.md) and the [handoff](CODEX-HANDOFF.md). The [curr
 - `src/main.js`: renderer, controls and frame loop.
 - `src/environment.js` and `src/atmosphere.js`: loch clock, weather-dependent lighting, fog and sky.
 - `src/weather.js`: seeded weather schedule, transitions and manual override.
+- `src/rain.js`: batched near-camera rain streaks.
 - `src/camera.js` and `src/walking.js`: follow and overview cameras, ground movement and the procedural walking pose.
 - `src/dinghy.js`: rowing, steering, buoyancy, hull clearance, anchoring, boarding and disembarking.
 - `src/dinghy-wake.js`: fading wake strips that follow the drawn water surface.
@@ -67,6 +71,6 @@ Start with [AGENTS.md](AGENTS.md) and the [handoff](CODEX-HANDOFF.md). The [curr
 - `src/trout.js`: procedural brown trout model and tail animation.
 - `src/catch-log.js` and `src/catch-storage.js`: catch summary, catch log and IndexedDB storage.
 - `src/terrain.js`: deterministic terrain, lakebed and sampling of the rendered ground.
-- `src/water.js`: stylised water shader.
+- `src/water.js`: stylised water shader, wave sampling and rain impact rings.
 - `src/props.js`: instanced vegetation and procedural props, boat and character.
 - `tests/scene.mjs`: scene-generation, walking-route and fishing smoke test.

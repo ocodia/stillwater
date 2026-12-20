@@ -10,9 +10,12 @@ export function createWater(scene){
   sun: { value: new T.Vector3(-.45, .5, .3).normalize() }, sunColor: { value: new T.Color('#fff0c8') },
   sunStrength: { value: 1 }, ambientLight: { value: 1 },
   precipitation: { value: 0 }, fineRainRipples: { value: true },
+  cutaway: { value: false },
+  cutDirection: { value: new T.Vector3() }, cutBoundary: { value: 0 },
  };
- const material=new T.ShaderMaterial({uniforms,fog:true,vertexShader:`
+ const material=new T.ShaderMaterial({uniforms,fog:true,clipping:true,side:T.DoubleSide,vertexShader:`
  #include <fog_pars_vertex>
+ #include <clipping_planes_pars_vertex>
  uniform float time, wind;
  varying vec3 world, vNormal;
  void main(){
@@ -30,12 +33,14 @@ export function createWater(scene){
   vec4 mvPosition = viewMatrix * worldPosition;
   gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
+  #include <clipping_planes_vertex>
  }`,
  fragmentShader:`
  #include <fog_pars_fragment>
- uniform float time, sunStrength, ambientLight, precipitation;
- uniform bool fineRainRipples;
- uniform vec3 sky, sun, sunColor;
+ #include <clipping_planes_pars_fragment>
+ uniform float time, sunStrength, ambientLight, precipitation, cutBoundary;
+ uniform bool fineRainRipples, cutaway;
+ uniform vec3 sky, sun, sunColor, cutDirection;
  varying vec3 world, vNormal;
  vec2 rainHash(vec2 p){
   vec3 h = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973));
@@ -56,7 +61,7 @@ export function createWater(scene){
   float dropOpacity = smoothstep(0., .19, precipitation - drop.y * .85);
   return ring * life * dropOpacity;
  }
- void main(){
+ vec3 surfaceColor(){
   vec2 p = world.xz;
   float angle = atan(p.y / 520., p.x / 240.);
   float radius = length(p / vec2(240., 520.));
@@ -68,7 +73,7 @@ export function createWater(scene){
   vec3 view = normalize(cameraPosition - world);
   float fresnel = pow(1. - max(dot(normal, view), 0.), 3.);
   vec3 color = mix(vec3(.22, .48, .43), vec3(.035, .19, .21), smoothstep(0., 12., depth));
-  color = mix(color * ambientLight, sky, fresnel * .76);
+  color = mix(color * ambientLight, sky, fresnel * (cutaway ? .34 : .76));
   float shine = pow(max(dot(reflect(-sun, normal), view), 0.), 80.);
   color += sunColor * shine * sunStrength * .19 + ripple * .014 * ambientLight;
   float border = exp(-depth * 2.) * (.5 + .5 * sin(p.x * .49 + p.y * .61 + time * .7));
@@ -84,7 +89,22 @@ export function createWater(scene){
     color += mix(vec3(.032, .057, .076), vec3(.21, .24, .25), ambientLight) * rings * fade * .51;
    }
   }
-  gl_FragColor = vec4(color, 1.);
+  return color;
+ }
+ vec3 undersideColor(){
+  vec3 view = normalize(world - cameraPosition);
+  float overhead = smoothstep(.1, 1., dot(vNormal, view));
+  vec2 p = world.xz;
+  float ripples = sin(p.x * 2.4 + p.y * 1.1 + time * 1.6) *
+     sin(p.x * .9 - p.y * 2.5 - time * 1.25);
+  float bands = pow(.5 + .5 * ripples, 4.);
+  return mix(vec3(.025, .13, .14), vec3(.28, .53, .45), overhead) *
+     ambientLight + vec3(.06, .12, .10) * bands * overhead * ambientLight;
+ }
+ void main(){
+  #include <clipping_planes_fragment>
+  if (cutaway && dot(cutDirection, world) < cutBoundary) discard;
+  gl_FragColor = vec4(gl_FrontFacing ? surfaceColor() : undersideColor(), 1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   #include <fog_fragment>
@@ -112,5 +132,5 @@ export function createWater(scene){
   return surfaceHeight(right, bottom) * (u + v - 1) + topRight * (1 - v) + bottomLeft * (1 - u);
  }
 
- return {uniforms,mesh,surfaceHeight,renderedHeight};
+ return {uniforms,mesh,surfaceHeight,renderedHeight,bounds:{minX:-width/2,maxX:width/2,minZ:-depth/2,maxZ:depth/2}};
 }

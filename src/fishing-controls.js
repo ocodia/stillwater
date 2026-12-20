@@ -35,6 +35,10 @@ export function connectFishingControls(fishing, cameraRig, followPlayer) {
  const stamina = document.querySelector('#trout-stamina');
  const summary = document.querySelector('#catch-summary');
  const controls = document.querySelector('#fishing-controls');
+ const baitControls = document.querySelector('#bait-depth-controls');
+ const shallower = document.querySelector('#bait-shallower');
+ const deeper = document.querySelector('#bait-deeper');
+ const baitDepth = document.querySelector('#bait-depth-value');
  let heldBy = null, lastState, lastStatus;
 
  function update() {
@@ -72,6 +76,16 @@ export function connectFishingControls(fishing, cameraRig, followPlayer) {
    tension.value = fishing.tension;
    tension.classList.toggle('danger', fishing.tension > .8 || fishing.tension < .2);
    stamina.value = fishing.stamina;
+  }
+
+  const showDepth = fishing.canAdjustBait;
+  if (!showDepth && active && baitControls.contains(document.activeElement)) action.focus({ preventScroll: true });
+  baitControls.hidden = !showDepth;
+  if (showDepth) {
+   const label = `${fishing.baitDepth.toFixed(2)} m`;
+   if (baitDepth.value !== label) baitDepth.value = label;
+   shallower.disabled = !fishing.canRaiseBait;
+   deeper.disabled = !fishing.canLowerBait;
   }
  }
 
@@ -123,12 +137,25 @@ export function connectFishingControls(fishing, cameraRig, followPlayer) {
   action.focus({ preventScroll: true });
  }
 
+ function changeBaitDepth(direction) {
+  if (!fishing.adjustBaitDepth(direction)) return;
+  if (baitControls.contains(document.activeElement)) action.focus({ preventScroll: true });
+  update();
+ }
+
  enterButton.onclick = enter;
  leaveButton.onclick = returnToWalking;
  releaseButton.onclick = releaseTrout;
+ shallower.onclick = () => changeBaitDepth(-1);
+ deeper.onclick = () => changeBaitDepth(1);
  addEventListener('keydown', event => {
   if (event.metaKey || event.ctrlKey || event.altKey) return;
   if (!fishing.active) return;
+  if ((event.key === '[' || event.key === ']') && fishing.canAdjustBait && !event.target.closest?.('dialog')) {
+   event.preventDefault();
+   if (!event.repeat) changeBaitDepth(event.key === '[' ? -1 : 1);
+   return;
+  }
   if (event.key.toLowerCase() === 'r' && !event.repeat && fishing.state === 'landed') {
    event.preventDefault();
    releaseTrout();

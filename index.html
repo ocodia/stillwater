@@ -1,6 +1,8 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#286d72"><title>Stillwater | A Living World</title><link rel="stylesheet" href="style.css"></head><body>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#286d72"><title>Stillwater | Beneath the Surface</title><link rel="stylesheet" href="style.css"></head><body>
 <main id="view" aria-label="Interactive three-dimensional loch"></main>
-<header><h1>Stillwater</h1><span>A Living World · v0.6.6</span>
+<div id="survey-line" aria-hidden="true" hidden></div>
+<header><h1>Stillwater</h1><span>Beneath the Surface · v0.7.3</span>
+ <div id="loch-view-controls">
  <details id="time-controls" name="loch-settings">
   <summary>Loch time <time id="loch-time" datetime="08:00">08:00</time></summary>
   <input id="time-slider" type="range" min="0" max="1439" value="480" aria-label="Time of day" aria-valuetext="08:00">
@@ -12,6 +14,9 @@
    </select>
   </label>
  </details>
+  <button id="underwater-view" type="button" aria-pressed="false" aria-keyshortcuts="U">Cutaway</button>
+ </div>
+ <output id="loch-depth" aria-live="off" hidden></output>
 </header>
 <div id="loading" role="status">Entering the loch…</div>
 <div id="corner-actions">
@@ -37,7 +42,7 @@
  <button id="quality">◈ <span>Auto</span></button>
  <button id="help" aria-label="Show controls">?</button>
 </div>
-<aside id="instructions" hidden><strong>Explore the loch</strong><p>Walk with WASD, the arrow keys or the on-screen arrows. Drag to look around. Scroll or pinch to zoom.</p><p>Press E or select Board dinghy beside the jetty. Aboard, use W/S to row and A/D to steer, or use the arrows. Slow down alongside and press E to step ashore. Out on the loch, slow down and press Q or Drop anchor, then select Fish (E). Leave fishing before raising the anchor (Q).</p><p>At the ring beside the bothy, select Fish or press E. Hold Space or the cast button to charge, then release. Let the bait sit while the trout approaches. When the float dips, press again to set the hook.</p><p>Hold to reel when the trout rests. Release when it pulls to ease line tension. After landing it, select Release trout or press R to return it to the loch.</p><p>Toggle Overview for the full loch. Jetty takes you back to the start.</p></aside>
+<aside id="instructions" hidden><strong>Explore the loch</strong><p>Walk with WASD, the arrow keys or the on-screen arrows. Drag to look around. Scroll or pinch to zoom.</p><p>Press E or select Board dinghy beside the jetty. Aboard, use W/S to row and A/D to steer, or use the arrows. Slow down alongside and press E to step ashore. Out on the loch, slow down and press Q or Drop anchor, then select Fish (E). Leave fishing before raising the anchor (Q).</p><p>At the ring beside the bothy, select Fish or press E. Hold Space or the cast button to charge, then release. Let the bait sit while the trout approaches. When the float dips, press again to set the hook.</p><p>Select Cutaway or press U to scout the lakebed from shore or while rowing. The depth trace marks the spot being surveyed. After a cast, the view follows the bait or hooked trout. Use − / + or [ / ] to adjust bait depth.</p><p>Hold to reel when the trout rests. Release when it pulls to ease line tension. After landing it, select Release trout or press R to return it to the loch.</p><p>Toggle Overview for the full loch. Jetty takes you back to the start.</p></aside>
 <div id="mobile"><button data-move="w" aria-label="Move forward">↑</button><div><button data-move="a" aria-label="Move left">←</button><button data-move="s" aria-label="Move back">↓</button><button data-move="d" aria-label="Move right">→</button></div></div>
 <button id="fish-enter" hidden aria-keyshortcuts="E">Fish</button>
 <button id="dinghy-action" hidden aria-keyshortcuts="E">Board dinghy</button>
@@ -57,8 +62,24 @@
   <p id="catch-save-status" role="status"></p>
  </div>
  <button id="fish-release" aria-keyshortcuts="R" hidden>Release trout</button>
+ <div id="bait-depth-controls" role="group" aria-labelledby="bait-depth-label" hidden>
+  <button id="bait-shallower" type="button" aria-label="Raise bait" aria-keyshortcuts="[">−</button>
+  <span><span id="bait-depth-label">Bait depth</span><output id="bait-depth-value" aria-labelledby="bait-depth-label" aria-live="off">0.34 m</output></span>
+  <button id="bait-deeper" type="button" aria-label="Lower bait" aria-keyshortcuts="]">+</button>
+ </div>
  <div id="fish-actions"><button id="fish-leave" aria-keyshortcuts="E Escape">Leave</button><button id="fish-action" aria-keyshortcuts="Space">Hold to cast</button></div>
 </section>
+<div id="depth-scale" aria-hidden="true" hidden><span class="depth-spine"></span></div>
+<details id="fish-debug" hidden>
+ <summary>Fish debug</summary>
+ <p id="fish-debug-count"></p>
+ <label><input type="checkbox" id="fish-debug-positions" checked> Positions</label>
+ <label><input type="checkbox" id="fish-debug-routes"> Movement and goals</label>
+ <label><input type="checkbox" id="fish-debug-decisions"> Behaviour and bait</label>
+ <label>Trout ID <input type="number" id="fish-debug-id" min="1" placeholder="Auto"></label>
+ <output id="fish-debug-inspector" aria-live="off" hidden></output>
+ <p id="fish-debug-events" hidden></p>
+</details>
 <dialog id="catch-log" aria-labelledby="catch-log-title">
  <form method="dialog">
   <h2 id="catch-log-title">Catch log</h2>

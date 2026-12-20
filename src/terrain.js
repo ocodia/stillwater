@@ -18,13 +18,58 @@ function gradeBank(x, z, elevation) {
  return lerp(elevation, landing, blend);
 }
 
-export function createTerrain(scene){
+function shadeLakebed(material, water) {
+ material.onBeforeCompile = shader => {
+  shader.uniforms.lochTime = water.uniforms.time;
+  shader.uniforms.lochSun = water.uniforms.sunStrength;
+  shader.vertexShader = shader.vertexShader
+   .replace('#include <common>', '#include <common>\nvarying vec3 lochGround;')
+   .replace('#include <begin_vertex>', '#include <begin_vertex>\nlochGround = position;');
+  shader.fragmentShader = shader.fragmentShader
+   .replace('#include <common>', `#include <common>
+    varying vec3 lochGround;
+    uniform float lochTime, lochSun;
+   `)
+   .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+    if (lochGround.y < 0.) {
+     vec2 bed = lochGround.xz;
+     float fade = 1. - smoothstep(.055, .26, max(length(dFdx(bed)), length(dFdy(bed))));
+     float silt = sin(dot(bed, vec2(2.9, 1.7))) * sin(dot(bed, vec2(-2.1, 3.4)));
+     float patches = sin(dot(bed, vec2(.7, .5))) * sin(dot(bed, vec2(-.4, .9)));
+     diffuseColor.rgb *= 1. + .14 * silt * fade + .16 * patches;
+     float a = dot(bed, vec2(1.6, .5)) + lochTime * .7;
+     float b = dot(bed, vec2(-.7, 1.4)) - lochTime * .54;
+     float ripple = abs(sin(a + .55 * cos(b)) + .65 * sin(b + .4 * cos(a)));
+     float caustics = (1. - smoothstep(.04, .33, ripple)) * fade * exp(lochGround.y * .20);
+     totalEmissiveRadiance += vec3(.09, .13, .09) * caustics * lochSun * .45;
+    }
+   `);
+ };
+}
+
+export function createTerrain(scene, water){
  const width = 2000, depth = 2200, columns = 220, rows = 242;
  const geo=new T.PlaneGeometry(width,depth,columns,rows);geo.rotateX(-Math.PI/2);
- const p=geo.attributes.position,colors=[], grass=new T.Color('#849862'),dark=new T.Color('#536b50'),sand=new T.Color('#b3a38a'),rock=new T.Color('#9d9c8b'),bed=new T.Color('#476e62');
- for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i),h=gradeBank(x,z,height(x,z));p.setY(i,h);let color=h<0?bed.clone():grass.clone().lerp(dark,.3+.24*s(x*.031)*c(z*.026));if(h>=0&&h<3)color.lerp(sand,1-h/3);if(h>70)color.lerp(rock,Math.min(.5,(h-70)/65));colors.push(color.r,color.g,color.b)}
+ const p=geo.attributes.position,colors=[], grass=new T.Color('#849862'),dark=new T.Color('#536b50'),sand=new T.Color('#b3a38a'),rock=new T.Color('#9d9c8b');
+ const shelf = new T.Color('#8c9270'), bed = new T.Color('#385d56');
+ const color = new T.Color();
+ for (let i = 0; i < p.count; i++) {
+  const x = p.getX(i), z = p.getZ(i), h = gradeBank(x, z, height(x, z));
+  p.setY(i, h);
+  if (h < 0) {
+   const sediment = .88 + .12 * s(x * .19 + z * .13) * c(z * .24 - x * .11);
+   color.copy(shelf).lerp(bed, T.MathUtils.smoothstep(-h, 1, 27)).multiplyScalar(sediment);
+  } else {
+   color.copy(grass).lerp(dark,.3+.24*s(x*.031)*c(z*.026));
+   if (h < 3) color.lerp(sand,1-h/3);
+   if (h > 70) color.lerp(rock,Math.min(.5,(h-70)/65));
+  }
+  colors.push(color.r, color.g, color.b);
+ }
  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));geo.computeVertexNormals();
- const mesh=new T.Mesh(geo,new T.MeshStandardMaterial({vertexColors:true,roughness:1,flatShading:true}));mesh.receiveShadow=true;scene.add(mesh);
+ const material = new T.MeshStandardMaterial({vertexColors:true,roughness:1,flatShading:true});
+ if (water) shadeLakebed(material, water);
+ const mesh=new T.Mesh(geo,material);mesh.receiveShadow=true;scene.add(mesh);
 
  // Interpolate the same triangle the renderer draws within each grid cell.
  return function groundHeight(x, z) {

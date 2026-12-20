@@ -83,13 +83,13 @@ export function createAtmosphere(scene, water) {
    rain.setQuality(quality);
    water.uniforms.fineRainRipples.value = quality !== 'Eco';
   },
-  update(state, cameraPosition, dt = 0) {
+  update(state, cameraPosition, dt = 0, cutaway = false) {
    const { cloudCover, precipitation, wind: windStrength } = state.weather;
    wind.copy(prevailingWind).multiplyScalar(windStrength);
    uniforms.cloudCover.value = cloudCover;
    uniforms.precipitation.value = precipitation;
    uniforms.cloudDrift.value.addScaledVector(wind, dt * .014);
-   rain.update(precipitation, state.ambientStrength, wind, cameraPosition.y, water.uniforms.time.value, dt);
+   rain.update(precipitation, state.ambientStrength, wind, cameraPosition.y, water.uniforms.time.value, dt, cutaway);
    sky.position.copy(cameraPosition);
    uniforms.top.value.copy(state.skyTop);
    uniforms.horizon.value.copy(state.horizon);
@@ -111,6 +111,7 @@ export function createAtmosphere(scene, water) {
    water.uniforms.sunStrength.value = state.sunStrength;
    water.uniforms.ambientLight.value = state.waterLight;
    water.uniforms.precipitation.value = precipitation;
+   water.uniforms.cutaway.value = cutaway;
   },
  };
 }

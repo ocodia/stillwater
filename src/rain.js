@@ -20,7 +20,7 @@ export function createRain(scene) {
  geometry.setDrawRange(0, 0);
  const uniforms = {
   time: { value: 0 }, wind: { value: new Vector2() }, drift: { value: new Vector2() },
-  opacity: { value: 0 }, tint: { value: new Color('#dcebf3') },
+  opacity: { value: 0 }, tint: { value: new Color('#dcebf3') }, cutaway: { value: false },
  };
  const streaks = new LineSegments(geometry, new ShaderMaterial({
   uniforms,
@@ -30,6 +30,7 @@ export function createRain(scene) {
    attribute float tip;
    uniform float time, opacity;
    uniform vec2 wind, drift;
+   uniform bool cutaway;
    varying float alpha;
    void main(){
     vec3 volume = vec3(44., 22., 44.);
@@ -41,6 +42,7 @@ export function createRain(scene) {
     fade *= smoothstep(1.2, 3.3, length(local));
     vec3 velocity = vec3(wind.x, -fallSpeed, wind.y);
     vec3 point = cameraPosition + local - velocity * tip * mix(.034, .075, position.x);
+    if (cutaway) fade *= step(.20, point.y);
     alpha = opacity * fade * mix(1., .14, tip);
     gl_Position = projectionMatrix * viewMatrix * vec4(point, 1.);
    }
@@ -63,7 +65,8 @@ export function createRain(scene) {
 
  return {
   setQuality(quality) { streakLimit = streakLimits[quality]; },
-  update(precipitation, ambientStrength, wind, cameraHeight, time, dt) {
+  update(precipitation, ambientStrength, wind, cameraHeight, time, dt, cutaway = false) {
+   uniforms.cutaway.value = cutaway;
    uniforms.wind.value.copy(wind);
    uniforms.drift.value.addScaledVector(wind, dt);
    uniforms.time.value = time;

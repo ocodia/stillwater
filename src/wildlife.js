@@ -96,7 +96,6 @@ function createRiseMeshes(scene) {
 export function createWildlife(scene, groundHeight, water, world) {
  const { deck } = world;
  const rng = random(503);
- const riseRandom = random(2113);
  const birds = createFlyingBatch(scene, 'Wild birds', createBirdGeometry(), budgets.High.birds, .9);
  const insects = createFlyingBatch(scene, 'Shoreline insects', createInsectGeometry(), budgets.High.insects, 1.35);
  const flocks = [
@@ -121,7 +120,7 @@ export function createWildlife(scene, groundHeight, water, world) {
  const pose = new T.Object3D();
  pose.rotation.order = 'YXZ';
  let limits = budgets.Auto;
- let time = 0, birdActivity = 0, insectActivity = 0, riseIn = 1.9;
+ let time = 0, birdActivity = 0, insectActivity = 0;
 
  function updateBirds(player, wind, light) {
   let count = 0;
@@ -173,29 +172,17 @@ export function createWildlife(scene, groundHeight, water, world) {
   insects.finish(count, time, light);
  }
 
- function scheduleRise(player, activity) {
-  const radius = lerp(9, 23, riseRandom()), firstAngle = riseRandom() * tau;
-  for (let attempt = 0; attempt < 7; attempt++) {
-   const angle = firstAngle + attempt * 2.39996;
-   const x = player.x + radius * Math.cos(angle), z = player.z + radius * Math.sin(angle);
-   const depth = groundHeight(x, z);
-   const atJetty = x >= deck.minX - 1 && x <= deck.maxX + 1 && Math.abs(z - deck.z) <= deck.width / 2 + .8;
-   if (atJetty || depth > -.6 || depth < -45) continue;
-   rise.x = x;
-   rise.z = z;
-   rise.age = 0;
-   rise.size = lerp(.95, 1.45, riseRandom());
-   rise.heading = riseRandom() * tau;
-   return lerp(8, 4.7, activity) + riseRandom() * 4;
-  }
-  return 1.6;
- }
-
- function updateRises(player, dt, activity, overview) {
+ function updateRises(player, dt, overview, feedingFish) {
   rise.age = Math.min(riseLifetime, rise.age + dt);
-  if (!overview) {
-   riseIn -= dt * activity;
-   if (riseIn <= 0 && rise.age >= riseLifetime) riseIn = scheduleRise(player, activity);
+  if (feedingFish && !overview && rise.age >= riseLifetime) {
+   const { x, z } = feedingFish.position;
+   if (Math.hypot(x - player.x, z - player.z) < 45) {
+    rise.x = x;
+    rise.z = z;
+    rise.age = 0;
+    rise.size = feedingFish.lengthCm / 42;
+    rise.heading = feedingFish.yaw;
+   }
   }
   const { x, z, age, size, heading } = rise;
   rings.visible = !overview && age < riseLifetime && Math.hypot(x - player.x, z - player.z) < 45;
@@ -227,7 +214,7 @@ export function createWildlife(scene, groundHeight, water, world) {
 
  return {
   setQuality(quality) { limits = budgets[quality]; },
-  update(state, player, dt, overview = false) {
+  update(state, player, dt, overview = false, feedingFish = null) {
    time += dt;
    const { wind, precipitation, visibility } = state.weather;
    const elevation = state.sunDirection.y;
@@ -241,9 +228,7 @@ export function createWildlife(scene, groundHeight, water, world) {
    updateBirds(player, wind, light);
    if (overview) insects.finish(0, time, light);
    else updateInsects(player, wind, light);
-   const crepuscular = smoothstep(elevation, -.17, .10) * (1 - .33 * smoothstep(elevation, .37, .77));
-   const riseActivity = crepuscular * (.23 + .77 * calm) * dry;
-   updateRises(player, dt, riseActivity, overview);
+   updateRises(player, dt, overview, feedingFish);
   },
  };
 }

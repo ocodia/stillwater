@@ -1,4 +1,4 @@
-# Stillwater · v0.6.6 Integration and Balance
+# Stillwater · v0.7.3 Beneath the Surface
 
 A no-build 3D Scottish loch prototype. Row the dinghy out from the jetty, anchor and fish for brown trout anywhere suitable on the loch, or walk to the bothy bank. Overview shows the loch from above.
 
@@ -23,7 +23,7 @@ The **Weather** menu starts in **Auto** and shows the current conditions. The fo
 
 Clouds drift with the wind. Choose **Drizzle** or **Rain** and look across the loch for wind-slanted streaks and expanding rings on the water. **Eco** reduces rain detail, and **High** draws more streaks.
 
-Watch for flocks over the loch, small insects fluttering over the bank and an occasional fish back and pair of rings at the surface. These are easiest to see in calm daylight. Night and heavy rain quiet the wildlife. Ambient rises can occur while you are walking or rowing, and the larger splash at your float still signals a bite.
+Watch for flocks over the loch, small insects fluttering over the bank and an occasional fish back and pair of rings at the surface. The rises come from resident trout feeding near the surface and can happen while you are walking or rowing. A larger splash at your float still signals a bite.
 
 Select **Sound off** to enable the loch soundscape and gameplay cues. Expand **Ambient** to set the level of wind, water, rain and birds. At 0% the gameplay cues are still audible. Listen for different footfalls on the jetty and bank, oars dipping into the loch, the cast, and splashes as the float and trout hit the water. Water ambience is clearest near the shore or on the loch, and birds are most active in mild daylight. Select **Sound on** to mute all sounds. Audio pauses when the tab is hidden. A reload starts silent with the ambient level at 100%.
 
@@ -39,11 +39,23 @@ On the return trip, slow down alongside the jetty until **Step onto jetty** appe
 
 Walk off the jetty, then turn right and follow the bank past the bothy door. The pale ring marks the fishing spot. When **Fish** appears, select it or press **E**. Drag or use **← / →** to aim. Hold **Space** or **Hold to cast** to charge, then release to cast. Once the float lands, hold **Space** or **Hold to reel** to retrieve it. Release to pause.
 
-Let the float sit so the patrolling trout can find the bait. When the trout approaches, keep the bait still. Reeling interrupts the approach. When the float dips and the bite prompt appears, press **Space** or **Set hook** within two seconds. Release when the trout pulls and hold to reel when it rests. Keep reeling once it tires to lift it out of the water. You can cast again after either outcome.
+Brown trout move, feed and rest across the whole loch. A fish has to find and reach the bait before it can take it. Nearby fish may pass too far away, stay in cover, feed elsewhere or turn away during an approach. A quiet cast can sit indefinitely. Try a different depth or spot if the water is quiet. When the float dips and the bite prompt appears, press **Space** or **Set hook** within two seconds. Release when the trout pulls and hold to reel when it rests. Keep reeling once it tires to lift it out of the water. You can cast again after either outcome.
+
+Select **Cutaway** or press **U** while walking, rowing, or anchored. The side-on view keeps the fisherman and lakebed in frame. The depth trace marks the spot below the hull or the nearby shelf being measured from shore. Watch the trout and bed as you row, then slow down and drop anchor at the spot you choose. Drag sideways to change the viewing angle. Scroll or pinch to zoom.
+
+When the float lands, the cutaway follows the bait or hooked trout. The scale starts at **0 m** at the wave surface. Retrieving the line, landing or losing a fish, and stowing the rod all return to the local survey. Toggle **Cutaway** again to restore the surface camera.
+
+**Reedbank** is on the shelf beside the bothy. Make a short cast from the bank marker to land near the cattails and lily pads. From the jetty, row out past the end of the deck, turn left to follow the bank toward the bothy, then anchor outside the reeds and cast back toward them.
+
+The float rig starts each cast with the bait **0.34 m** below the surface. Once the float lands, select **− / +** or press **[ / ]** to raise or lower the bait by 0.25 m. The readout shows the bait's current depth. The rig stops above the lakebed in shallow water. A depth change interrupts an approaching trout, so give the bait time to settle again. The controls appear in both fishing views and hide while reeling, during bites and during fights.
 
 The landing summary shows the trout's length, weight, location and catch time. Select **Release trout** or press **R** to return it to the loch. The catch stays in the log, and you can cast again once the trout swims away. Select **Catch log** to review your catches, newest first. Catches are saved in your browser and available after a reload at the same address.
 
 Select **Leave** or press **E** or **Esc** to return to walking or the anchored dinghy. Jetty and Overview also pack away the rod.
+
+## Developer fish view
+
+Open [Stillwater with Fish debug](http://127.0.0.1:8011/?fishDebug=1) and expand **Fish debug**. **Positions** marks the resident trout, and **Movement and goals** shows headings and current destinations. Use Overview to see activity across the loch. **Behaviour and bait** shows the current state, depth, feeding drive, alertness and recent bait decisions. Enter a **Trout ID** to follow one individual or leave the field blank to inspect the trout at the bait or nearest the player. Use `&fishSeed=95` to start a reproducible alternate population. Reloading restarts the seeded population, and restarting at the jetty preserves the current fish.
 
 ## Checks before and after a change
 
@@ -62,8 +74,11 @@ See the [v0.6.6 verification report](docs/V0.6.6-VERIFICATION.md) for the combin
 11. Look across the loch in Cloudy and watch the two cloud layers drift. Compare Drizzle and Rain at the jetty and in the dinghy. Check that streaks lean with the wind and that the small rain rings leave the float and bite splash readable. Try each quality preset, then switch to Clear and watch both effects fade out.
 12. Confirm the game starts silent. Select **Sound off** and listen near the jetty in Clear morning weather. Choose Rain and wait for the rain sound to build. Set the clock to midnight and listen for the bird calls to fade. Toggle Overview and check that the water and rain soften. Hide and restore the tab, then mute and re-enable sound. Reload and confirm the game starts with sound off.
 13. With sound enabled, walk from the jetty onto the bank. Listen for the change in footfalls and check that they stop at a barrier. Row out, coast and anchor, listening for the oars to fall quiet. Cast from the bank and boat, checking that the cast and float impact sound separately and that canceling the charge or casting into shore stays quiet. Land and release a trout to hear the splash on contact. Mute sound and repeat a few steps and a cast to confirm the toggle covers gameplay cues.
-14. Choose Clear in morning light and watch from the jetty. Look for the near-shore flock, insects along the bank and a brief fish rise with two soft rings. Switch to Rain and let the weather settle, then try Clear at midnight. Return to morning and check that activity picks up again. Check Eco and High and cast from both the bank and the dinghy. The float and bite splash should still be easy to follow.
+14. Choose Clear in morning light and watch from the jetty. Look for the near-shore flock and insects along the bank. If a resident trout feeds near the surface, check for a brief fish back and soft rings. Switch to Rain and let the weather settle, then try Clear at midnight. Return to morning and check that bird and insect activity picks up again. Check Eco and High and cast from both the bank and the dinghy. The float and bite splash should still be easy to follow.
 15. Open **Loch time** and compare Normal and Slow. Pause at 23:59, use the time slider, then resume and check midnight rollover. Change the weather and try fishing with the clock paused. Set **Ambient** to 0% with sound enabled and check that footsteps or casts still sound. Raise the level and listen for the ambience to fade in. Set the volume again with sound off, then opt in and check that it starts at the chosen level.
+16. Open **Cutaway** from the jetty. Walk towards the bank and check that the view tracks the fisherman and marks the local or nearby bed. Board the dinghy and toggle the view while rowing. Check that steering stays active, the depth trace follows the hull, and nearby trout are visible with the rod stowed. Slow to anchor, cast and verify the scale moves to the bait. Retrieve or land a fish and verify the local survey returns. Try drag, scroll and pinch at both shallow and deep sites, and check Overview and Jetty.
+17. Make a short cast from the bothy marker. In Cutaway, check that the reeds and lily pads meet the waterline and the submerged plants and rocks sit on the shelf. Raise and lower the bait with the buttons and bracket keys and compare the moving leader and readout. Lower it to the bed limit in rain, then retrieve it over the rising shelf. Interrupt an approaching trout by changing depth, wait for it to return, and complete the catch. Repeat the depth change from the anchored dinghy with touch controls.
+18. Enable Fish debug and compare positions and movement in Overview with the rod stowed. Track an ID through a camera change and a Jetty reset. Watch a cast held away from fish, then find an investigating trout and follow its decision, hook and release by ID. See whether a short retrieve changes the fish's decision.
 
 ## Continue in Codex
 
@@ -74,10 +89,14 @@ Start with [AGENTS.md](AGENTS.md) and the [handoff](CODEX-HANDOFF.md). The [curr
 - `src/environment.js` and `src/atmosphere.js`: loch clock, weather-dependent lighting, fog and sky.
 - `src/weather.js`: seeded weather schedule, transitions and manual override.
 - `src/wildlife.js` and `src/wildlife-flight.js`: local wildlife activity, flight meshes and life at the water surface.
+- `src/fish-habitat.js` and `src/trout-population.js`: connected wet habitat and resident trout movement, feeding and bait decisions.
+- `src/trout-view.js` and `src/fish-debug.js`: cutaway fish rendering and developer inspection.
 - `src/rain.js`: batched near-camera rain streaks.
 - `src/audio.js`: opt-in Web Audio soundscape for wind, water, rain and birds.
 - `src/gameplay-audio.js`: reusable footfall, oar, cast and splash sounds routed through the same mixer.
 - `src/camera.js` and `src/walking.js`: follow and overview cameras, ground movement and the procedural walking pose.
+- `src/underwater.js` and `src/depth-scale.js`: side-on fishing camera, waterline section and projected depth scale.
+- `src/reedbank.js`: the cattails, lily pads, submerged plants and rocks beside the bothy.
 - `src/dinghy.js`: rowing, steering, buoyancy, hull clearance, anchoring, boarding and disembarking.
 - `src/dinghy-wake.js`: fading wake strips that follow the drawn water surface.
 - `src/fishing.js` and `src/fishing-controls.js`: bank and boat casting, the float and line, the trout encounter, and fishing input and HUD.

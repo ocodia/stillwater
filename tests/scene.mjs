@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import * as T from '../assets/vendor/three.module.js';
+import {height, random, createTerrain} from '../src/terrain.js';
+import {createWater} from '../src/water.js';
+import {populate} from '../src/props.js';
+assert.deepEqual([random(7)(),random(7)()], [random(7)(),random(7)()]);
+assert.ok(height(0,0)<0);
+assert.ok(height(38,-120)>0);
+const scene = new T.Scene();
+createTerrain(scene);
+const water = createWater(scene);
+const world = populate(scene);
+let meshes=0, triangles=0, instances=0;
+scene.traverse(o=>{if(o.isMesh){meshes++; triangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3*(o.isInstancedMesh?o.count:1); if(o.isInstancedMesh)instances+=o.count;}});
+assert.ok(meshes>30 && instances>500 && Number.isFinite(triangles));
+assert.ok(world.boat.isGroup);
+assert.ok(water.mesh.material.fragmentShader.includes('\n#include <tonemapping_fragment>'));
+console.log({meshes,triangles,instances});

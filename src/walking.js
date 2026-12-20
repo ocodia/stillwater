@@ -18,11 +18,15 @@ export function createWalker(world, groundHeight) {
   arms[1].rotation.x = swing * .7;
  }
 
+ function stop() {
+  phase = stride = 0;
+  setPose();
+ }
+
  function reset() {
   position.copy(spawn);
   fisherman.rotation.y = startFacing;
-  phase = stride = 0;
-  setPose();
+  stop();
  }
 
  function tryStep(x, z) {
@@ -63,5 +67,5 @@ export function createWalker(world, groundHeight) {
  }
 
  reset();
- return { position, reset, update };
+ return { position, reset, stop, update };
 }

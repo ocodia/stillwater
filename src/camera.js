@@ -9,6 +9,7 @@ export function createLochCamera(camera, groundHeight, bothy, playerPosition) {
  const target = new Vector3(), focus = new Vector3(), direction = new Vector3();
  let mode = 'follow';
  let yaw, pitch, zoom, goalYaw, goalPitch, goalZoom, boom;
+ let lastHeading;
 
  function resetOrbit(angle, elevation, distance) {
   yaw = goalYaw = angle;
@@ -35,6 +36,21 @@ export function createLochCamera(camera, groundHeight, bothy, playerPosition) {
   resetOrbit(fishingYaw, .36, 9.8);
   focusFishing();
   target.copy(focus);
+ }
+
+ function row(heading) {
+  const eyeYaw = heading + Math.PI / 2;
+  if (mode === 'overview') {
+   resetOrbit(eyeYaw, .41, 9.4);
+   target.copy(playerPosition);
+   target.y += eyeTarget;
+  } else {
+   goalYaw = yaw + Math.atan2(Math.sin(eyeYaw - yaw), Math.cos(eyeYaw - yaw));
+   goalPitch = .41;
+   goalZoom = 9.4;
+  }
+  lastHeading = heading;
+  mode = 'rowing';
  }
 
  function focusFishing() {
@@ -79,10 +95,14 @@ export function createLochCamera(camera, groundHeight, bothy, playerPosition) {
   return zoom;
  }
 
- function update(forward, right, dt) {
+ function update(forward, right, dt, heading = lastHeading) {
   const blend = 1 - Math.exp(-dt * 10);
   const overview = mode === 'overview';
   if (mode === 'fishing' && right) orbit(-right * dt * 230, 0);
+  if (mode === 'rowing') {
+   goalYaw += heading - lastHeading;
+   lastHeading = heading;
+  }
   yaw = MathUtils.lerp(yaw, goalYaw, blend);
   pitch = MathUtils.lerp(pitch, goalPitch, blend);
   zoom = MathUtils.lerp(zoom, goalZoom, blend);
@@ -113,6 +133,6 @@ export function createLochCamera(camera, groundHeight, bothy, playerPosition) {
  return {
   get yaw() { return yaw; },
   get isOverview() { return mode === 'overview'; },
-  follow, showOverview, fish, orbit, scaleZoom, update,
+  follow, showOverview, fish, row, orbit, scaleZoom, update,
  };
 }

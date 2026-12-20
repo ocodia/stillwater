@@ -3,32 +3,75 @@ const statusText = {
  charging: 'Release to cast.',
  swing: 'Casting…',
  airborne: 'Casting…',
- floating: 'Float on the water.',
+ floating: 'Wait for a trout or reel in.',
+ investigating: 'Trout approaching. Keep the bait still.',
+ bite: 'Bite! Set the hook now.',
+ landed: 'Brown trout landed!',
+ releasing: 'Returning trout to the water…',
+ released: 'Brown trout released.',
+};
+
+const actionText = {
+ charging: 'Release to cast',
+ swing: 'Casting…',
+ airborne: 'Casting…',
+ floating: 'Hold to reel',
+ investigating: 'Hold to reel',
+ bite: 'Set hook',
+ fighting: 'Hold to reel',
+ releasing: 'Releasing…',
 };
 
 export function connectFishingControls(fishing, cameraRig, followPlayer) {
  const enterButton = document.querySelector('#fish-enter');
  const leaveButton = document.querySelector('#fish-leave');
+ const releaseButton = document.querySelector('#fish-release');
  const action = document.querySelector('#fish-action');
  const status = document.querySelector('#fish-status');
  const power = document.querySelector('#cast-power');
+ const hookWindow = document.querySelector('#hook-window');
+ const fightMeters = document.querySelector('#fight-meters');
+ const tension = document.querySelector('#line-tension');
+ const stamina = document.querySelector('#trout-stamina');
+ const summary = document.querySelector('#catch-summary');
  const controls = document.querySelector('#fishing-controls');
- let heldBy = null, lastState, lastReeling;
+ let heldBy = null, lastState, lastStatus;
 
  function update() {
-  const { state, active, reeling } = fishing;
+  const { state, active, reeling, pulling, escapeReason } = fishing;
   enterButton.hidden = active || cameraRig.isOverview || !fishing.canFish();
-  if (state !== lastState || reeling !== lastReeling) {
+  let message = statusText[state] ?? '';
+  if (state === 'floating' && reeling) message = 'Reeling in…';
+  if (state === 'escaped') message = escapeReason + ' Try another cast.';
+  if (state === 'fighting') {
+   if (fishing.stamina === 0) message = 'Trout tired. Reel it to the bank.';
+   else if (pulling) message = 'Trout pulling. Let go to ease the line.';
+   else message = 'Trout resting. Hold to reel.';
+  }
+  if (message !== lastStatus) {
+   status.textContent = message;
+   lastStatus = message;
+  }
+  if (state !== lastState) {
    document.body.classList.toggle('fishing', active);
    controls.hidden = !active;
-   status.textContent = reeling ? 'Reeling in…' : statusText[state] ?? '';
-   action.textContent = state === 'floating' ? 'Hold to reel' : 'Hold to cast';
-   action.setAttribute('aria-disabled', String(state === 'swing' || state === 'airborne'));
+   controls.dataset.state = state;
+   action.textContent = actionText[state] ?? 'Hold to cast';
+   action.setAttribute('aria-disabled', String(state === 'swing' || state === 'airborne' || state === 'releasing'));
    power.hidden = state !== 'charging';
+   hookWindow.hidden = state !== 'bite';
+   summary.hidden = state !== 'landed' && state !== 'releasing' && state !== 'released';
+   releaseButton.hidden = state !== 'landed';
    lastState = state;
-   lastReeling = reeling;
   }
   if (state === 'charging') power.value = fishing.charge;
+  if (state === 'bite') hookWindow.value = fishing.hookTimeLeft;
+  fightMeters.hidden = state !== 'fighting' || fishing.stamina === 0;
+  if (!fightMeters.hidden) {
+   tension.value = fishing.tension;
+   tension.classList.toggle('danger', fishing.tension > .8 || fishing.tension < .2);
+   stamina.value = fishing.stamina;
+  }
  }
 
  function enter() {
@@ -51,6 +94,11 @@ export function connectFishingControls(fishing, cameraRig, followPlayer) {
   if (!enterButton.hidden) enterButton.focus({ preventScroll: true });
  }
 
+ function interact() {
+  if (fishing.active) returnToWalking();
+  else enter();
+ }
+
  function startHold(input) {
   if (heldBy === null && fishing.press()) heldBy = input;
  }
@@ -62,15 +110,28 @@ export function connectFishingControls(fishing, cameraRig, followPlayer) {
   else fishing.release();
  }
 
+ function cancelHold() {
+  heldBy = null;
+  fishing.cancelPress();
+ }
+
+ function releaseTrout() {
+  if (!fishing.releaseCatch()) return;
+  heldBy = null;
+  update();
+  action.focus({ preventScroll: true });
+ }
+
  enterButton.onclick = enter;
  leaveButton.onclick = returnToWalking;
+ releaseButton.onclick = releaseTrout;
  addEventListener('keydown', event => {
   if (event.metaKey || event.ctrlKey || event.altKey) return;
-  if (event.key.toLowerCase() === 'e' && !event.repeat) {
-   if (fishing.active) returnToWalking();
-   else enter();
-  }
   if (!fishing.active) return;
+  if (event.key.toLowerCase() === 'r' && !event.repeat && fishing.state === 'landed') {
+   event.preventDefault();
+   releaseTrout();
+  }
   if (event.key === 'Escape') {
    event.preventDefault();
    returnToWalking();
@@ -85,10 +146,7 @@ export function connectFishingControls(fishing, cameraRig, followPlayer) {
   event.preventDefault();
   finishHold(event.code);
  });
- addEventListener('blur', () => {
-  heldBy = null;
-  fishing.cancelPress();
- });
+ addEventListener('blur', cancelHold);
  action.addEventListener('pointerdown', event => {
   if (event.button !== 0) return;
   event.preventDefault();
@@ -106,5 +164,5 @@ export function connectFishingControls(fishing, cameraRig, followPlayer) {
   else if (fishing.press() && fishing.state === 'charging') fishing.release();
  });
 
- return { update, leave };
+ return { update, leave, cancelHold, interact };
 }

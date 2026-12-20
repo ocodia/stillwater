@@ -49,11 +49,13 @@ export function populate(scene, groundHeight){
  const fisherman = new T.Group();
  fisherman.position.copy(spawn);
  scene.add(fisherman);
+ const fishermanBody = new T.Group();
+ fisherman.add(fishermanBody);
  const legs = [], arms = [];
  for (const side of [-1, 1]) {
   const leg = new T.Group();
   leg.position.set(side * .14, .99, 0);
-  fisherman.add(leg);
+  fishermanBody.add(leg);
   mesh(leg,box,boots,0,-.82,.055,.19,.34,.27);
   mesh(leg,cyl,trouser,0,-.37,0,.13,.74,.13);
   legs.push(leg);
@@ -61,25 +63,41 @@ export function populate(scene, groundHeight){
   const arm = new T.Group();
   arm.position.set(side * .31, 1.54, 0);
   arm.rotation.z = side * .11;
-  fisherman.add(arm);
+  fishermanBody.add(arm);
   mesh(arm,cyl,yellow,0,-.28,0,.105,.57,.105);
   mesh(arm,sphere,skin,0,-.58,0,.10,.10,.10);
   arms.push(arm);
  }
- mesh(fisherman,cyl,yellow,0,1.23,0,.36,.70,.25);
- mesh(fisherman,sphere,skin,0,1.77,0,.21,.25,.2);
- mesh(fisherman,sphere,forest,0,1.9,-.025,.23,.15,.22);
- const boat=new T.Group();scene.add(boat);boat.position.set(x-16,.1,z+3.8);
+ mesh(fishermanBody,cyl,yellow,0,1.23,0,.36,.70,.25);
+ mesh(fishermanBody,sphere,skin,0,1.77,0,.21,.25,.2);
+ mesh(fishermanBody,sphere,forest,0,1.9,-.025,.23,.15,.22);
+ const boat = new T.Group();
+ boat.name = 'Dinghy';
+ boat.position.set(jetty.position.x + 2.25, .05, z + deckWidth / 2 + 1.12);
+ scene.add(boat);
  // Curved open hull wall made of tapered sections, complete with seats.
  const shape=new T.Shape();shape.moveTo(-2,0);shape.bezierCurveTo(-1.1,-1.0,1.1,-1.0,2.2,0);shape.bezierCurveTo(1.1,1,-1.1,1,-2,0);
  const hullgeo=new T.ExtrudeGeometry(shape,{depth:.12,bevelEnabled:false,curveSegments:10});hullgeo.rotateX(-Math.PI/2);
  mesh(boat,hullgeo,wood,0,-.24,0,1,1,1);
+ const floor = new T.CircleGeometry(1, 28).rotateX(-Math.PI / 2);
+ mesh(boat, floor, mat('#aa916d'), 0, .11, 0, 2.065, 1, .835);
  for(let i=0;i<28;i++){let a=i/28*Math.PI*2,b=(i+1)/28*Math.PI*2;let p=new T.Vector3(2.05*Math.cos(a),0,.82*Math.sin(a)),q=new T.Vector3(2.05*Math.cos(b),0,.82*Math.sin(b));let mid=p.clone().lerp(q,.5);let wall=mesh(boat,box,wood,mid.x,.05,mid.z,p.distanceTo(q)+.045,.49,.09);wall.rotation.y=-Math.atan2(q.z-p.z,q.x-p.x)}
- for(let j of [-.85,.75])mesh(boat,box,wood,j,.24,0,.33,.12,1.35);
+ const seatHeight = .30, seatX = .75;
+ for (const seat of [-.85, seatX]) mesh(boat, box, wood, seat, seatHeight - .06, 0, .33, .12, 1.35);
+ const boatSeat = new T.Vector3(seatX, seatHeight, 0);
+ const oars = [-1, 1].map(side => {
+  const oar = new T.Group();
+  oar.position.set(.96, .30, side * .72);
+  oar.rotation.y = side * 1.48;
+  mesh(oar, cyl, wood, 0, 0, side * .27, .055, 1.68, .055).rotation.x = Math.PI / 2;
+  mesh(oar, box, wood, 0, 0, side * 1.04, .20, .038, .46);
+  boat.add(oar);
+  return oar;
+ });
  const bothy = {
   minX: hut.position.x - hutWidth / 2, maxX: hut.position.x + hutWidth / 2,
   minZ: hut.position.z - hutDepth / 2, maxZ: hut.position.z + hutDepth / 2,
   roofY: hut.position.y + 6.2,
  };
- return {boat, deck, spawn, fisherman, legs, arms, bothy};
+ return {boat, boatSeat, oars, deck, spawn, fisherman, fishermanBody, legs, arms, bothy};
 }

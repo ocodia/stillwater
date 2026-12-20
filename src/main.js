@@ -2,11 +2,19 @@ import * as T from '../assets/vendor/three.module.js';
 import {createTerrain} from './terrain.js';
 import {createWater} from './water.js';
 import {populate} from './props.js';
+import {createDinghy} from './dinghy.js';
 import {createWalker} from './walking.js';
 import {createLochCamera} from './camera.js';
 import {createFishing} from './fishing.js';
 import {connectFishingControls} from './fishing-controls.js';
+import {connectCatchLog} from './catch-log.js';
 const $=s=>document.querySelector(s);
+const dinghyActionText = {
+ ashore: 'Board dinghy',
+ boarding: 'Boarding…',
+ aboard: 'Step onto jetty',
+ disembarking: 'Stepping onto jetty…',
+};
 try {
  const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
  renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;$('#view').append(renderer.domElement);
@@ -19,8 +27,9 @@ try {
  const groundHeight = createTerrain(scene);
  const water = createWater(scene), world = populate(scene, groundHeight);
  const walker = createWalker(world, groundHeight);
+ const dinghy = createDinghy(world, water, groundHeight);
  const cameraRig = createLochCamera(camera, groundHeight, world.bothy, walker.position);
- const fishing = createFishing(scene, world, groundHeight, water);
+ const fishing = createFishing(scene, world, groundHeight, water, record => catchLog.recordCatch(record));
 
  const keys = new Set(), touchMoves = new Map(), orbitPoints = new Map();
  const moveKeys = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'];
@@ -31,11 +40,12 @@ try {
   event.preventDefault();
  });
  addEventListener('keyup', event => keys.delete(event.key.toLowerCase()));
- addEventListener('blur', () => {
+ function clearMovement() {
   keys.clear();
   touchMoves.clear();
   orbitPoints.clear();
- });
+ }
+ addEventListener('blur', clearMovement);
  function isMoving(key, arrowKey) {
   if (keys.has(key) || keys.has(arrowKey)) return true;
   for (const move of touchMoves.values()) if (move === key) return true;
@@ -76,7 +86,8 @@ try {
   cameraRig.scaleZoom(Math.exp(event.deltaY * .0013));
  }, { passive: false });
 
- for (const button of document.querySelectorAll('[data-move]')) {
+ const movementButtons = document.querySelectorAll('[data-move]');
+ for (const button of movementButtons) {
   button.addEventListener('contextmenu', event => event.preventDefault());
   button.addEventListener('pointerdown', event => {
    event.preventDefault();
@@ -93,19 +104,73 @@ try {
   overviewButton.setAttribute('aria-pressed', 'false');
  }
  const fishingControls = connectFishingControls(fishing, cameraRig, followPlayer);
+ const dinghyButton = $('#dinghy-action');
+ const dinghyStatus = $('#dinghy-status');
+ const walkingLabels = { w: 'Move forward', a: 'Move left', s: 'Move back', d: 'Move right' };
+ const rowingLabels = { w: 'Row forward', a: 'Steer left', s: 'Row backward', d: 'Steer right' };
+ let lastDinghyState, lastRowingControls;
+ function updateDinghyControls() {
+  const { state } = dinghy;
+  const transferring = state === 'boarding' || state === 'disembarking';
+  const rowing = state === 'aboard' && !cameraRig.isOverview;
+  dinghyButton.hidden = fishing.active || cameraRig.isOverview
+   || !(transferring || dinghy.canBoard() || dinghy.canDisembark());
+  dinghyStatus.hidden = !rowing || !dinghyButton.hidden;
+  if (!dinghyStatus.hidden) {
+   const text = dinghy.nearJetty ? 'Ease off to step onto the jetty' : `Jetty · ${Math.ceil(dinghy.distanceToJetty)} m`;
+   if (dinghyStatus.textContent !== text) dinghyStatus.textContent = text;
+  }
+  document.body.classList.toggle('dinghy-transfer', transferring && !cameraRig.isOverview);
+  if (lastRowingControls !== rowing) {
+   const labels = rowing ? rowingLabels : walkingLabels;
+   for (const button of movementButtons) button.setAttribute('aria-label', labels[button.dataset.move]);
+   lastRowingControls = rowing;
+  }
+  if (lastDinghyState === state) return;
+  dinghyButton.textContent = dinghyActionText[state];
+  dinghyButton.setAttribute('aria-disabled', String(transferring));
+  lastDinghyState = state;
+ }
+ function useDinghy() {
+  if (cameraRig.isOverview || fishing.active) return false;
+  const stepping = dinghy.state === 'ashore' ? dinghy.board() : dinghy.disembark();
+  if (!stepping) return false;
+  clearMovement();
+  if (dinghy.state === 'boarding') walker.stop();
+  updateDinghyControls();
+  dinghyButton.focus({ preventScroll: true });
+  return true;
+ }
+ dinghyButton.onclick = useDinghy;
+ addEventListener('keydown', event => {
+  if (event.key.toLowerCase() !== 'e' || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
+  if (useDinghy()) event.preventDefault();
+  else if (dinghy.state === 'ashore') fishingControls.interact();
+ });
+ const catchLog = connectCatchLog(() => {
+  clearMovement();
+  fishingControls.cancelHold();
+ });
  $('#home').onclick = () => {
   fishingControls.leave();
+  dinghy.reset();
   walker.reset();
   followPlayer();
+  updateDinghyControls();
  };
  overviewButton.onclick = () => {
+  if (dinghy.state !== 'ashore') clearMovement();
   if (cameraRig.isOverview) {
-   followPlayer();
+   if (dinghy.state === 'aboard') {
+    cameraRig.row(dinghy.heading);
+    overviewButton.setAttribute('aria-pressed', 'false');
+   } else followPlayer();
   } else {
    fishingControls.leave();
    cameraRig.showOverview();
    overviewButton.setAttribute('aria-pressed', 'true');
   }
+  updateDinghyControls();
  };
  $('#help').onclick=()=>$('#instructions').hidden=!$('#instructions').hidden;
  const moods=[{name:'Morning',top:'#6d9fac',bottom:'#e2ded0',fog:'#b9d7d4',water:'#b9d7d4',sun:'#fff0c8',strength:2.35,wind:.65},{name:'Overcast',top:'#8a9ba5',bottom:'#c4cdcb',fog:'#abbcc0',water:'#acbfc0',sun:'#dce7ed',strength:.8,wind:1.9},{name:'Evening',top:'#8a9bba',bottom:'#e7bd92',fog:'#c0b7a7',water:'#d6bba4',sun:'#ffd19a',strength:1.9,wind:.5}];let mood=0;
@@ -119,13 +184,21 @@ try {
   t += dt;
   const forward = Number(isMoving('w', 'arrowup')) - Number(isMoving('s', 'arrowdown'));
   const right = Number(isMoving('d', 'arrowright')) - Number(isMoving('a', 'arrowleft'));
-  if (!cameraRig.isOverview && !fishing.active) walker.update(forward, right, cameraRig.yaw, dt);
-  cameraRig.update(forward, right, dt);
-  sky.position.copy(camera.position);
+  const dinghyState = dinghy.state;
+  const atPlay = !cameraRig.isOverview && !catchLog.isOpen;
+  if (atPlay && !fishing.active && dinghyState === 'ashore') walker.update(forward, right, cameraRig.yaw, dt);
   water.uniforms.time.value=t;
-  fishing.update(dt, cameraRig.yaw);
+  const rowing = atPlay && dinghyState === 'aboard';
+  dinghy.update(t, dt, rowing ? forward : 0, rowing ? right : 0);
+  if (!cameraRig.isOverview && dinghy.state !== dinghyState) {
+   if (dinghy.state === 'aboard') cameraRig.row(dinghy.heading);
+   if (dinghy.state === 'ashore') followPlayer();
+  }
+  cameraRig.update(forward, right, dt, dinghy.heading);
+  sky.position.copy(camera.position);
+  if (!catchLog.isOpen) fishing.update(dt, cameraRig.yaw);
   fishingControls.update();
-  world.boat.position.y=.05+Math.sin(t*.85)*.065;world.boat.rotation.x=Math.sin(t*.7)*.035;world.boat.rotation.z=Math.sin(t*.92)*.025;
+  updateDinghyControls();
  renderer.render(scene,camera);frames++;if(now-report>=1000){$('#stats').textContent=Math.round(frames*1000/(now-report))+' fps · '+renderer.info.render.calls+' draws';frames=0;report=now;}
  });$('#loading').remove();
 } catch(e){console.error(e);$('#loading').textContent='Stillwater could not start: '+e.message}

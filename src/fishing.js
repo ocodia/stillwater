@@ -1,4 +1,5 @@
 import * as T from '../assets/vendor/three.module.js';
+import { createTrout } from './trout.js';
 
 const { clamp, lerp, smoothstep } = T.MathUtils;
 const chargeTime = 1.25;
@@ -6,6 +7,18 @@ const swingTime = .16;
 const retrieveSpeed = 5.8;
 const fishingRadius = 2.1;
 const segments = 20;
+const baitDepth = .34;
+const settleTime = .65;
+const detectionRange = 10;
+const approachSpeed = 4;
+const biteReach = .24;
+const inspectTime = .55;
+const hookWindow = 2;
+const runDuration = 1.65;
+const restDuration = 2.25;
+const lowerTime = .95;
+const swimAwayTime = 1.1;
+const swimAwayDistance = 3.1;
 
 function createRod(arm) {
  const rod = new T.Group();
@@ -32,12 +45,16 @@ function createRod(arm) {
  return { rod, handle };
 }
 
-export function createFishing(scene, world, groundHeight, water) {
+export function createFishing(scene, world, groundHeight, water, onCatch = () => {}) {
  const { bothy, fisherman, arms } = world;
  const spotX = bothy.minX - 4.7, spotZ = bothy.maxZ + 4;
  const arm = arms[1];
  const { rod, handle } = createRod(arm);
  const rodTip = new T.Vector3(), origin = new T.Vector3(), landing = new T.Vector3();
+ const splash = new T.Vector3(), hookedAt = new T.Vector3();
+ const releaseStart = new T.Vector3(), releasePoint = new T.Vector3();
+ const releaseRotation = new T.Euler();
+ const trout = createTrout(scene);
 
  const markerGeometry = new T.RingGeometry(.34, .43, 32).rotateX(-Math.PI / 2);
  const markerVertices = markerGeometry.attributes.position;
@@ -72,9 +89,13 @@ export function createFishing(scene, world, groundHeight, water) {
   new T.RingGeometry(.88, 1, 32).rotateX(-Math.PI / 2),
   new T.MeshBasicMaterial({ color: '#edf4da', transparent: true, depthWrite: false }),
  );
+ ripple.name = 'Fishing ripple';
  scene.add(ripple);
  let state = 'walking', age = 0, power = 0, aimYaw = Math.PI / 2, castYaw = aimYaw;
  let flightTime = 0, rippleAge = Infinity, reeling = false;
+ let settledFor = 0, inspectedFor = 0, patrolAngle = 0;
+ let tension = 0, stamina = 0, escapeReason = '';
+ let lengthCm = 0, swimPhase = 0;
 
  function changeState(next) {
   state = next;
@@ -92,6 +113,7 @@ export function createFishing(scene, world, groundHeight, water) {
   fisherman.rotation.y = -Math.PI / 2;
   marker.visible = false;
   handle.rotation.x = 0;
+  rod.rotation.z = 0;
   rod.visible = float.visible = line.visible = true;
   changeState('ready');
   return true;
@@ -101,17 +123,35 @@ export function createFishing(scene, world, groundHeight, water) {
   if (state !== 'walking') arm.rotation.x = 0;
   marker.visible = true;
   rod.visible = float.visible = line.visible = ripple.visible = false;
+  trout.model.visible = false;
   rippleAge = Infinity;
   reeling = false;
+  escapeReason = '';
   changeState('walking');
  }
 
+ function isPulling() {
+  return stamina > 0 && age % (runDuration + restDuration) < runDuration;
+ }
+
  function press() {
-  if (state === 'ready') {
+  if (state === 'ready' || state === 'landed' || state === 'released' || state === 'escaped') {
+   float.visible = line.visible = true;
+   trout.model.visible = false;
+   escapeReason = '';
    changeState('charging');
    return true;
   }
-  if (state === 'floating') {
+  if (state === 'bite') {
+   hookedAt.copy(float.position);
+   float.visible = false;
+   tension = .5;
+   stamina = 1;
+   changeState('fighting');
+   return true;
+  }
+  if (state === 'investigating') loseBait();
+  if (state === 'floating' || state === 'fighting') {
    reeling = true;
    return true;
   }
@@ -126,18 +166,229 @@ export function createFishing(scene, world, groundHeight, water) {
   changeState('swing');
  }
 
+ function releaseCatch() {
+  if (state !== 'landed') return false;
+  const { model } = trout;
+  releaseStart.copy(model.position);
+  releaseRotation.copy(model.rotation);
+  // Use the shallow shelf beside the rod and keep the splash clear of the fisherman.
+  const x = spotX - 5.5;
+  const z = model.position.z + (x - model.position.x) * Math.cos(aimYaw) / Math.sin(aimYaw) - 2.1;
+  releasePoint.set(x, 0, z);
+  line.visible = ripple.visible = false;
+  rippleAge = Infinity;
+  changeState('releasing');
+  return true;
+ }
+
  function cancelPress() {
   reeling = false;
   if (state === 'charging') changeState('ready');
  }
 
  function startFlight() {
+  lengthCm = 30 + Math.floor(Math.random() * 19);
+  trout.model.scale.setScalar(lengthCm / 100 * 1.6);
   origin.copy(rodTip);
   const distance = lerp(9.5, 23, power);
   landing.set(origin.x - Math.sin(castYaw) * distance, 0, origin.z - Math.cos(castYaw) * distance);
   landing.y = water.surfaceHeight(landing.x, landing.z) + .09;
   flightTime = lerp(.92, 1.55, power);
   changeState('airborne');
+ }
+
+ function startRipple(position) {
+  splash.copy(position);
+  rippleAge = 0;
+ }
+
+ function noticeBait(x, z) {
+  // The trout cruises a fixed oval offshore, independent of the cast.
+  const patrolX = spotX - 17 + Math.cos(patrolAngle) * 4;
+  const patrolZ = spotZ + Math.sin(patrolAngle) * 6;
+  const dx = x - patrolX, dz = z - patrolZ;
+  if (Math.hypot(dx, dz) > detectionRange) return;
+
+  const { model } = trout;
+  model.position.set(patrolX, water.surfaceHeight(patrolX, patrolZ) - baitDepth, patrolZ);
+  model.rotation.set(0, Math.atan2(-dz, dx), 0, 'YXZ');
+  model.visible = true;
+  swimPhase = 0;
+  inspectedFor = 0;
+  changeState('investigating');
+ }
+
+ function loseBait() {
+  settledFor = 0;
+  if (state !== 'investigating') return;
+  trout.model.visible = false;
+  ripple.visible = false;
+  rippleAge = Infinity;
+  changeState('floating');
+ }
+
+ function investigateBait(dt, x, z) {
+  const { model } = trout;
+  const dx = x - model.position.x, dz = z - model.position.z;
+  const distance = Math.hypot(dx, dz);
+  const gap = distance - biteReach;
+  if (gap > 0) {
+   const travel = Math.min(gap, approachSpeed * dt);
+   model.position.x += dx / distance * travel;
+   model.position.z += dz / distance * travel;
+   if (travel < gap) {
+    inspectedFor = 0;
+    return;
+   }
+  }
+  inspectedFor += dt;
+  if (inspectedFor >= inspectTime) {
+   changeState('bite');
+   startRipple(float.position);
+  }
+ }
+
+ function finishEncounter(next, reason = '') {
+  reeling = false;
+  escapeReason = reason;
+  float.visible = ripple.visible = false;
+  trout.model.visible = line.visible = next === 'landed';
+  rippleAge = Infinity;
+  changeState(next);
+ }
+
+ function retrieveFloat(dt) {
+  const dx = rodTip.x - float.position.x, dz = rodTip.z - float.position.z;
+  const distance = Math.hypot(dx, dz);
+  const travel = reeling ? Math.min(distance, retrieveSpeed * dt) : 0;
+  if (travel > 0) {
+   float.position.x += dx * travel / distance;
+   float.position.z += dz * travel / distance;
+  }
+  const { x, z } = float.position;
+  const surface = Math.max(water.surfaceHeight(x, z) + .09, groundHeight(x, z) + .11);
+  const remaining = distance - travel;
+  float.position.y = lerp(surface, rodTip.y - .42, 1 - smoothstep(remaining, .25, 2.7));
+  return remaining;
+ }
+
+ function updateFight(dt) {
+  if (stamina === 0) {
+   if (retrieveFloat(dt) <= .25) {
+    finishEncounter('landed');
+    const weightKg = Math.round(86 * (lengthCm / 42) ** 3) / 100;
+    onCatch({
+     species: 'Brown trout',
+     location: 'Bothy bank',
+     lengthCm,
+     weightKg,
+     landedAt: new Date().toISOString(),
+    });
+   }
+   return;
+  }
+
+  const pulling = isPulling();
+  const tensionRate = pulling ? .46 : .13;
+  const slackRate = pulling ? .1 : .4;
+  tension = clamp(tension + dt * (reeling ? tensionRate : -slackRate), 0, 1);
+  if (tension === 1 || tension === 0) {
+   finishEncounter('escaped', tension === 1 ? 'The line snapped.' : 'The line went slack.');
+   return;
+  }
+  if (reeling && !pulling) stamina = Math.max(0, stamina - .30 * dt);
+
+  const towardBank = (1 - stamina) * .62;
+  const thrash = Math.sin(age * 7) * (pulling ? .65 : .22);
+  const x = lerp(hookedAt.x, rodTip.x, towardBank) + Math.cos(castYaw) * thrash;
+  const z = lerp(hookedAt.z, rodTip.z, towardBank) - Math.sin(castYaw) * thrash;
+  float.position.set(x, water.surfaceHeight(x, z) + .06, z);
+  if (pulling && rippleAge >= .52) startRipple(float.position);
+ }
+
+ function updateRelease() {
+  const { model } = trout;
+  const entryYaw = -Math.PI + Math.atan2(releasePoint.z - releaseStart.z, releaseStart.x - releasePoint.x);
+  if (age < lowerTime) {
+   const reach = smoothstep(age, 0, lowerTime);
+   const x = lerp(releaseStart.x, releasePoint.x, reach);
+   const z = lerp(releaseStart.z, releasePoint.z, reach);
+   const y = lerp(releaseStart.y, water.surfaceHeight(x, z) + .08, (age / lowerTime) ** 1.6);
+   model.position.set(x, y, z);
+   model.rotation.set(
+    lerp(releaseRotation.x, 0, reach),
+    lerp(releaseRotation.y, entryYaw, reach),
+    lerp(releaseRotation.z, -.08, reach),
+   );
+   return;
+  }
+
+  if (rippleAge === Infinity) startRipple(releasePoint);
+  const progress = clamp((age - lowerTime) / swimAwayTime, 0, 1);
+  const dive = smoothstep(progress, .24, 1);
+  const swimZ = -swimAwayDistance * Math.cos(aimYaw) / Math.sin(aimYaw) - .85;
+  const x = releasePoint.x - progress * swimAwayDistance;
+  const z = releasePoint.z + progress * swimZ;
+  model.position.set(x, water.surfaceHeight(x, z) + .08 - dive * .55, z);
+  model.rotation.y = lerp(entryYaw, -Math.PI + Math.atan2(swimZ, swimAwayDistance), progress);
+  model.rotation.z = -.08 - dive * .27;
+  if (progress === 1) {
+   model.visible = false;
+   changeState('released');
+  }
+ }
+
+ function updateTrout(dt) {
+  const { model, swim } = trout;
+  if (!model.visible) return;
+  const pulling = state === 'fighting' && isPulling();
+  const tired = stamina === 0;
+  const watchingBait = state === 'investigating' || state === 'bite';
+  const releasing = state === 'releasing';
+  let effort = watchingBait ? .48 : pulling ? 1 : tired ? .24 : .52;
+  if (releasing) effort = lerp(.24, .8, smoothstep(age, .55, lowerTime));
+  swimPhase += lerp(6, 15, effort) * dt;
+  swim(swimPhase, effort);
+
+  if (releasing) {
+   updateRelease();
+   return;
+  }
+
+  const blend = 1 - Math.exp(-dt * 12);
+  if (watchingBait) {
+   const { x, z } = model.position;
+   if (state === 'investigating') {
+    const lift = lerp(-baitDepth, .11, smoothstep(age, 0, .65));
+    model.position.y = water.surfaceHeight(x, z) + lift;
+    if (age > .45 && rippleAge >= .52) startRipple(model.position);
+   } else {
+    model.position.x = lerp(x, float.position.x, blend);
+    model.position.z = lerp(z, float.position.z, blend);
+    model.position.y = water.surfaceHeight(x, z) + lerp(.11, -baitDepth, smoothstep(age, 0, .28));
+   }
+   return;
+  }
+
+  if (state === 'landed') {
+   const sway = Math.sin(age * 7) * .05 * Math.exp(-age);
+   model.position.x = lerp(model.position.x, rodTip.x, blend);
+   model.position.y = lerp(model.position.y, rodTip.y - .64, blend);
+   model.position.z = lerp(model.position.z, rodTip.z + sway, blend);
+   model.rotation.y = lerp(model.rotation.y, castYaw - Math.PI + sway, blend);
+   model.rotation.z = lerp(model.rotation.z, .94 + sway, blend);
+   model.rotation.x = lerp(model.rotation.x, -.15, blend);
+   return;
+  }
+
+  // The opaque loch hides the belly as the trout swims just at the surface.
+  const { x, y, z } = float.position;
+  const surface = Math.max(water.surfaceHeight(x, z), groundHeight(x, z));
+  const breach = pulling ? Math.max(0, Math.sin(age * 7)) ** 3 : 0;
+  model.position.set(x, Math.max(y, surface + .07) + breach * .28, z);
+  model.rotation.y = lerp(model.rotation.y, castYaw + (tired ? -Math.PI / 2 : Math.cos(age * 7) * .64), blend);
+  model.rotation.z = lerp(model.rotation.z, tired ? .68 : breach * .38, blend);
+  model.rotation.x = lerp(model.rotation.x, Math.sin(swimPhase) * .27 * effort, blend);
  }
 
  function updateFloat(dt) {
@@ -147,24 +398,36 @@ export function createFishing(scene, world, groundHeight, water) {
    float.position.y += 4 * lerp(1.7, 3.4, power) * progress * (1 - progress);
    if (progress === 1) {
     changeState('floating');
-    rippleAge = 0;
+    settledFor = 0;
+    startRipple(landing);
    }
   }
-  if (state === 'floating') {
-   const dx = rodTip.x - float.position.x, dz = rodTip.z - float.position.z;
-   const distance = Math.hypot(dx, dz);
-   const step = reeling ? Math.min(1, retrieveSpeed * dt / Math.max(distance, .01)) : 0;
-   float.position.x += dx * step;
-   float.position.z += dz * step;
-   const { x, z } = float.position;
-   const surface = Math.max(water.surfaceHeight(x, z) + .09, groundHeight(x, z) + .11);
-   const remaining = distance * (1 - step);
-   float.position.y = lerp(surface, rodTip.y - .42, 1 - smoothstep(remaining, .25, 2.7));
+  if (state === 'floating' || state === 'investigating') {
+   const remaining = retrieveFloat(dt);
+   const { x, y, z } = float.position;
+   const baitY = y - baitDepth;
    if (reeling && remaining <= .25) {
     reeling = false;
     changeState('ready');
+   } else if (reeling || baitY <= groundHeight(x, z) + .1 || baitY >= water.surfaceHeight(x, z)) {
+    loseBait();
+   } else if (state === 'investigating') {
+    investigateBait(dt, x, z);
+   } else {
+    settledFor += dt;
+    if (settledFor >= settleTime) noticeBait(x, z);
    }
   }
+  if (state === 'bite') {
+   if (age >= hookWindow) {
+    finishEncounter('escaped', 'Missed the bite.');
+   } else {
+    const { x, z } = float.position;
+    float.position.y = water.surfaceHeight(x, z) - .26 + Math.cos(age * 24) * .22;
+    if (rippleAge >= .4) startRipple(float.position);
+   }
+  }
+  if (state === 'fighting') updateFight(dt);
   if (state === 'ready' || state === 'charging' || state === 'swing') {
    float.position.copy(rodTip);
    float.position.y -= .42;
@@ -172,30 +435,39 @@ export function createFishing(scene, world, groundHeight, water) {
  }
 
  function update(dt, yaw) {
+  patrolAngle = (patrolAngle + dt * .75) % (Math.PI * 2);
   if (state === 'walking') return;
   age += dt;
   if (state === 'ready' || state === 'charging') aimYaw = yaw;
   fisherman.rotation.y = aimYaw - Math.PI;
   const charge = state === 'charging' ? Math.min(1, age / chargeTime) : 0;
   const throwing = state === 'swing' || state === 'airborne';
-  const armAngle = throwing ? -1.08 : lerp(-.67, .32, charge);
-  const rodAngle = throwing ? 1.21 : lerp(reeling ? 1.0 : .72, -.88, charge);
+  const fighting = state === 'fighting';
+  const presenting = state === 'landed';
+  const lowering = state === 'releasing' && age < lowerTime;
+  const armAngle = throwing || lowering ? -1.08 : lerp(fighting ? -.95 : -.67, .32, charge);
+  const rodRestAngle = fighting ? lerp(.33, .96, tension) : reeling || presenting ? 1 : .72;
+  const rodAngle = throwing ? 1.21 : lowering ? 1.28 : lerp(rodRestAngle, -.88, charge);
   const blend = 1 - Math.exp(-dt * (throwing ? 25 : 13));
   arm.rotation.x = lerp(arm.rotation.x, armAngle, blend);
   rod.rotation.x = lerp(rod.rotation.x, rodAngle - arm.rotation.x, blend);
+  rod.rotation.z = lerp(rod.rotation.z, presenting ? .17 : 0, blend);
   if (reeling) handle.rotation.x += dt * 15;
   rodTip.set(0, 2.20, 0);
   rod.localToWorld(rodTip);
 
   if (state === 'swing' && age >= swingTime) startFlight();
   updateFloat(dt);
-  const sag = state === 'floating' && !reeling ? .5 : .12;
+  updateTrout(dt);
+  const lineEnd = state === 'fighting' || state === 'landed' ? trout.model.position : float.position;
+  const restingFloat = state === 'floating' || state === 'investigating';
+  const sag = state === 'fighting' ? lerp(.65, .04, tension) : restingFloat && !reeling ? .5 : .12;
   for (let i = 0; i <= segments; i++) {
    const p = i / segments;
    linePoints.setXYZ(i,
-    lerp(rodTip.x, float.position.x, p),
-    lerp(rodTip.y, float.position.y, p) - sag * 4 * p * (1 - p),
-    lerp(rodTip.z, float.position.z, p),
+    lerp(rodTip.x, lineEnd.x, p),
+    lerp(rodTip.y, lineEnd.y, p) - sag * 4 * p * (1 - p),
+    lerp(rodTip.z, lineEnd.z, p),
    );
   }
   linePoints.needsUpdate = true;
@@ -203,8 +475,10 @@ export function createFishing(scene, world, groundHeight, water) {
   rippleAge += dt;
   ripple.visible = rippleAge < 1;
   if (ripple.visible) {
-   ripple.position.set(landing.x, water.surfaceHeight(landing.x, landing.z) + .075, landing.z);
-   const radius = lerp(.2, 1.45, rippleAge);
+   ripple.position.set(splash.x, water.surfaceHeight(splash.x, splash.z) + .075, splash.z);
+   let radius = lerp(.2, 1.45, rippleAge);
+   if (state === 'bite') radius = lerp(.45, 2.15, rippleAge / .4);
+   if (state === 'investigating') radius = lerp(.2, .85, rippleAge);
    ripple.scale.set(radius, 1, radius);
    ripple.material.opacity = .8 * (1 - rippleAge);
   }
@@ -215,7 +489,12 @@ export function createFishing(scene, world, groundHeight, water) {
   get state() { return state; },
   get active() { return state !== 'walking'; },
   get charge() { return state === 'charging' ? Math.min(1, age / chargeTime) : 0; },
+  get hookTimeLeft() { return state === 'bite' ? 1 - age / hookWindow : 0; },
+  get pulling() { return state === 'fighting' && isPulling(); },
+  get tension() { return tension; },
+  get stamina() { return stamina; },
+  get escapeReason() { return escapeReason; },
   get reeling() { return reeling; },
-  canFish, enter, leave, press, release, cancelPress, update,
+  canFish, enter, leave, press, release, releaseCatch, cancelPress, update,
  };
 }

@@ -1,6 +1,6 @@
 # Stillwater: Codex handoff
 
-The first v0.3 slice adds bank-side casting and retrieval at the bothy. Start with [README.md](README.md), [the game design and roadmap](docs/GAME-DESIGN.md), [the art direction](docs/CONCEPT-NOTES.md) and [the local references](reference/README.md).
+The v0.5 prototype adds a rowable dinghy that can leave and return to the jetty, alongside the bothy-bank catch-and-release loop. Start with [README.md](README.md), [the current roadmap](ROADMAP.md) and [the original game design](docs/GAME-DESIGN.md), [the art direction](docs/CONCEPT-NOTES.md) and [the local references](reference/README.md).
 
 ## Run on Mini
 
@@ -14,11 +14,20 @@ Open http://127.0.0.1:8011/. This serves only on Mini. No npm install, build ste
 
 Use WASD, the arrow keys or the on-screen arrows to walk. Drag to orbit and scroll or pinch to zoom. Overview toggles between the full loch and the current player position. Jetty resets the player to the start. At the ring by the bothy, select Fish or press E. Hold and release Space or the cast button to cast, then hold it to retrieve the float. Follow the README smoke checks for the route and the first cast.
 
+To hook a trout, let the bait settle and wait for the trout to approach. Press Space or Set hook during the two-second bite window. Release during runs, reel while the trout rests, and keep reeling once it tires to land it.
+
 ## Scope and design decisions
 
+- **v0.5, On the Water** uses the movement keys or on-screen arrows to row forward, reverse and steer. The hull coasts after input is released and checks clearance against the jetty and sampled terrain. The follow camera turns with the boat, and Overview preserves the rider. Press **E** or select the contextual button to step ashore once the boat has slowed alongside. The boat stays where it was left until the player reboards or uses Jetty to reset.
+- **Dinghy buoyancy and wake** use the loch's existing surface waves. The bow, stern and both sides sample the water to determine hull height, pitch and roll. The wake trails the boat's actual motion, follows the rendered water surface and dissipates after the boat stops. Jetty clears the wake on reset.
 - **v0.3, The First Cast:** The bank spot uses a lake-facing aim arc and a closer camera. The fisherman swings a procedural spinning rod, sends a float over the water, and can pause or finish retrieval. The float bobs on the water shader's wave phases. The line uses a drawn curve with slack. Leaving, using Jetty or opening Overview clears any cast.
+- **v0.4, The First Catch (first slice)** adds one repeatable bank encounter. The float dips and splashes to signal a bite, and the fight HUD shows line tension and trout stamina. A missed hook, snapped line or slack line lets the trout escape. Landing or losing the trout lets the player cast again at the same spot. Leave, Jetty and Overview also clear a bite or fight.
+- **Bait detection** uses a fixed offshore patrol. The trout detects settled, submerged bait in range, approaches it at the surface and bites after a brief inspection. Reeling interrupts the approach and the bait must settle again before the trout will investigate.
+- **Brown trout model** uses a procedural spotted body, fins and tail animation. The hooked trout swims at the surface and hangs from the rod line at landing. Its silhouette is enlarged by 60% so it reads from the bank camera, and the catch log uses the fish's original measurements.
+- **Release trout** in the landing summary, or **R**, lowers the trout into the water. The trout swims away, the summary stays visible and another cast becomes available. The catch is recorded once on landing and remains in the log after release.
+- **Catch log** records species, length, weight, location and landing time in IndexedDB. The landing summary reports whether the write succeeded. Open Catch log to see the newest catches first, including after a reload on the same browser and URL.
 - **v0.2, The Fisherman:** The existing procedural fisherman walks down the jetty onto a graded landing and around the outside of the bothy. Walking samples the same triangles the terrain renders and checks the deck, the waterline, steep terrain and the bothy wall. The follow camera supports orbit and zoom and shortens its distance when the bank or bothy obstructs it.
 - **v0.1, The Loch:** The procedural loch, moving water, scenery, rocking dinghy, lighting and quality presets, and performance readout form the rendering baseline.
 - **Selected fisherman:** Style A, a minimalist elongated silhouette with a mustard-yellow coat. Use the art sheets as references, not as final in-game models.
-- **Next milestone:** Playtest walking and fishing on physical touch hardware, then take the existing bank loop into v0.4, The First Catch.
+- **Next in v0.5** are anchoring and boat fishing. Physical touchscreen playtesting remains pending for rowing and catch-and-release.
 - **Technical direction:** No-build JavaScript ES modules and locally bundled Three.js/WebGL for this prototype. Blender to GLB/glTF is the planned bespoke asset pipeline, not a v0.1 runtime dependency. Preserve mobile performance from the outset.

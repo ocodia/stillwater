@@ -4,6 +4,8 @@ import {createWater} from './water.js';
 import {populate} from './props.js';
 import {createWalker} from './walking.js';
 import {createLochCamera} from './camera.js';
+import {createFishing} from './fishing.js';
+import {connectFishingControls} from './fishing-controls.js';
 const $=s=>document.querySelector(s);
 try {
  const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
@@ -18,6 +20,7 @@ try {
  const water = createWater(scene), world = populate(scene, groundHeight);
  const walker = createWalker(world, groundHeight);
  const cameraRig = createLochCamera(camera, groundHeight, world.bothy, walker.position);
+ const fishing = createFishing(scene, world, groundHeight, water);
 
  const keys = new Set(), touchMoves = new Map(), orbitPoints = new Map();
  const moveKeys = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'];
@@ -89,7 +92,9 @@ try {
   cameraRig.follow();
   overviewButton.setAttribute('aria-pressed', 'false');
  }
+ const fishingControls = connectFishingControls(fishing, cameraRig, followPlayer);
  $('#home').onclick = () => {
+  fishingControls.leave();
   walker.reset();
   followPlayer();
  };
@@ -97,6 +102,7 @@ try {
   if (cameraRig.isOverview) {
    followPlayer();
   } else {
+   fishingControls.leave();
    cameraRig.showOverview();
    overviewButton.setAttribute('aria-pressed', 'true');
   }
@@ -113,10 +119,13 @@ try {
   t += dt;
   const forward = Number(isMoving('w', 'arrowup')) - Number(isMoving('s', 'arrowdown'));
   const right = Number(isMoving('d', 'arrowright')) - Number(isMoving('a', 'arrowleft'));
-  if (!cameraRig.isOverview) walker.update(forward, right, cameraRig.yaw, dt);
+  if (!cameraRig.isOverview && !fishing.active) walker.update(forward, right, cameraRig.yaw, dt);
   cameraRig.update(forward, right, dt);
   sky.position.copy(camera.position);
- water.uniforms.time.value=t;world.boat.position.y=.05+Math.sin(t*.85)*.065;world.boat.rotation.x=Math.sin(t*.7)*.035;world.boat.rotation.z=Math.sin(t*.92)*.025;
+  water.uniforms.time.value=t;
+  fishing.update(dt, cameraRig.yaw);
+  fishingControls.update();
+  world.boat.position.y=.05+Math.sin(t*.85)*.065;world.boat.rotation.x=Math.sin(t*.7)*.035;world.boat.rotation.z=Math.sin(t*.92)*.025;
  renderer.render(scene,camera);frames++;if(now-report>=1000){$('#stats').textContent=Math.round(frames*1000/(now-report))+' fps · '+renderer.info.render.calls+' draws';frames=0;report=now;}
  });$('#loading').remove();
 } catch(e){console.error(e);$('#loading').textContent='Stillwater could not start: '+e.message}

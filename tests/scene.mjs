@@ -5,6 +5,7 @@ import {createWater} from '../src/water.js';
 import {populate} from '../src/props.js';
 import {createWalker} from '../src/walking.js';
 import {createLochCamera} from '../src/camera.js';
+import {createFishing} from '../src/fishing.js';
 assert.deepEqual([random(7)(),random(7)()], [random(7)(),random(7)()]);
 assert.ok(height(0,0)<0);
 assert.ok(height(38,-120)>0);
@@ -55,4 +56,61 @@ assert.ok(camera.position.distanceTo(atBothy) < 10);
 walk(0, -1, 169);
 walk(-1, 0, 360);
 assert.ok(walker.position.distanceTo(world.spawn) < .4, 'The fisherman can walk back to the jetty start');
+
+const fishing = createFishing(scene, world, groundHeight, water);
+const float = scene.getObjectByName('Fishing float');
+assert.equal(fishing.enter(), false, 'Fishing is available at the bank spot');
+walker.reset();
+rig.follow();
+walk(1, 0, 350);
+walk(0, 1, 290);
+walk(-1, 0, 70);
+assert.equal(fishing.enter(), true);
+rig.fish();
+
+function advanceFishing(frames) {
+ for (let frame = 0; frame < frames; frame++) {
+  water.uniforms.time.value += dt;
+  rig.update(0, 0, dt);
+  fishing.update(dt, rig.yaw);
+ }
+}
+
+fishing.press();
+advanceFishing(30);
+fishing.cancelPress();
+assert.equal(fishing.state, 'ready', 'Cancelling a charge leaves the line ready');
+
+function cast(chargeFrames) {
+ assert.equal(fishing.press(), true);
+ advanceFishing(chargeFrames);
+ fishing.release();
+ advanceFishing(20);
+ assert.equal(fishing.state, 'airborne');
+ advanceFishing(100);
+ assert.equal(fishing.state, 'floating');
+ assert.ok(groundHeight(float.position.x, float.position.z) < water.surfaceHeight(float.position.x, float.position.z));
+ const projected = float.position.clone().project(camera);
+ assert.ok(Math.abs(projected.x) < 1 && Math.abs(projected.y) < 1, 'The fishing view includes the float');
+}
+
+cast(78);
+const longCastX = float.position.x;
+assert.equal(fishing.press(), true);
+advanceFishing(60);
+assert.ok(float.position.x > longCastX + 4, 'Reeling pulls the float back toward the bank');
+fishing.release();
+const pausedX = float.position.x;
+advanceFishing(60);
+assert.equal(float.position.x, pausedX, 'Releasing the reel keeps the float in place');
+assert.equal(fishing.press(), true);
+advanceFishing(240);
+assert.equal(fishing.state, 'ready');
+
+cast(10);
+assert.ok(float.position.x > longCastX + 5, 'A shorter charge gives a shorter cast on the same bearing');
+fishing.leave();
+assert.equal(float.visible, false, 'Leaving clears the active line and float');
+assert.equal(fishing.enter(), true, 'Fishing can be restarted at the same spot');
+fishing.leave();
 console.log({meshes,triangles,instances});

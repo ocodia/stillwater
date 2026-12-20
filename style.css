@@ -26,8 +26,11 @@ body.fishing #mobile,body.dinghy-transfer #mobile{display:none}
 #fishing-controls[data-state="landed"] #fish-action{background:#ffffff14;color:#f3edde}
 #fishing-controls[data-state="landed"] #fish-action:hover,#fishing-controls[data-state="landed"] #fish-action:focus-visible{background:#ffffff28}
 
-#catch-log-open{position:absolute;top:max(48px,calc(env(safe-area-inset-top) + 24px));right:max(16px,env(safe-area-inset-right));border:1px solid #ffffff28;background:#172f30ed}
-#catch-log-open:hover,#catch-log-open:focus-visible{background:#274344}
+#corner-actions{position:absolute;top:max(48px,calc(env(safe-area-inset-top) + 24px));right:max(16px,env(safe-area-inset-right));display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+#corner-actions button{border:1px solid #ffffff28;background:#172f30ed}
+#corner-actions button:hover,#corner-actions button:focus-visible{background:#274344}
+#loch-sound[aria-pressed="true"]{color:#ffda8d}
+#loch-sound:disabled{opacity:.6;cursor:default}
 #fishing-controls:is([data-state="landed"],[data-state="released"]) #fish-status{padding-bottom:3px;font:400 19px Georgia,serif;color:#ffda8d}
 #catch-summary{padding:0 6px 8px}
 #catch-summary p{margin:4px 0}

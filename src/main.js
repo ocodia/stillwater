@@ -10,6 +10,7 @@ import {connectFishingControls} from './fishing-controls.js';
 import {connectCatchLog} from './catch-log.js';
 import {createEnvironment} from './environment.js';
 import {createAtmosphere} from './atmosphere.js';
+import {connectLochAudio} from './audio.js';
 const $=s=>document.querySelector(s);
 const dinghyActionText = {
  ashore: 'Board dinghy',
@@ -26,6 +27,7 @@ try {
  const environment = createEnvironment();
  const atmosphere = createAtmosphere(scene, water);
  const walker = createWalker(world, groundHeight);
+ const lochAudio = connectLochAudio($('#loch-sound'), groundHeight);
  const dinghy = createDinghy(world, water, groundHeight);
  const cameraRig = createLochCamera(camera, groundHeight, world.bothy, walker.position);
  const fishing = createFishing(scene, world, groundHeight, water, record => catchLog.recordCatch(record), dinghy);
@@ -266,6 +268,7 @@ try {
   }
   cameraRig.update(forward, right, dt, dinghy.heading);
   atmosphere.update(conditions, camera.position, dt);
+  lochAudio.update(conditions, walker.position, cameraRig.isOverview, dinghy.state === 'aboard');
   if (!catchLog.isOpen) fishing.update(dt, cameraRig.yaw);
   fishingControls.update();
   updateDinghyControls();

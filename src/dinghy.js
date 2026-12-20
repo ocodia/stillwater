@@ -1,4 +1,4 @@
-import { MathUtils, Quaternion, Vector3 } from '../assets/vendor/three.module.js';
+import { BufferGeometry, BufferAttribute, Line, LineBasicMaterial, MathUtils, Quaternion, Vector3 } from '../assets/vendor/three.module.js';
 import { createDinghyWake } from './dinghy-wake.js';
 
 const { clamp, lerp, smoothstep } = MathUtils;
@@ -18,6 +18,15 @@ const hullSamples = [
 export function createDinghy(world, water, groundHeight) {
  const { boat, boatSeat, oars, deck, fisherman, fishermanBody, legs, arms } = world;
  const wake = createDinghyWake(boat.parent, water);
+ const anchorGeometry = new BufferGeometry();
+ const anchorPoints = new BufferAttribute(new Float32Array(6), 3);
+ anchorGeometry.setAttribute('position', anchorPoints);
+ const anchorLine = new Line(anchorGeometry, new LineBasicMaterial({ color: '#6c6452' }));
+ anchorLine.name = 'Anchor rope';
+ anchorLine.frustumCulled = false;
+ anchorLine.visible = false;
+ boat.parent.add(anchorLine);
+ const anchor = new Vector3(), cleat = new Vector3();
  const mooring = boat.position.clone();
  const dock = new Vector3(), seat = new Vector3(), start = new Vector3(), oarTip = new Vector3();
  const startFacing = new Quaternion(), seatFacing = new Quaternion();
@@ -25,7 +34,7 @@ export function createDinghy(world, water, groundHeight) {
  const rowerFacing = new Quaternion().setFromAxisAngle(up, Math.PI / 2);
  const dockFacing = new Quaternion();
  let state = 'ashore', age = 0, heading = 0, speed = 0, stroke = 0, dockYaw = 0;
- let distanceToJetty, afloat = false;
+ let distanceToJetty, afloat = false, anchored = false;
 
  function findDock() {
   const x = boat.position.x + boatSeat.x * Math.cos(heading);
@@ -48,7 +57,28 @@ export function createDinghy(world, water, groundHeight) {
  }
 
  function canDisembark() {
-  return state === 'aboard' && distanceToJetty <= stepOffReach && Math.abs(speed) <= stepOffSpeed;
+  return state === 'aboard' && !anchored && distanceToJetty <= stepOffReach && Math.abs(speed) <= stepOffSpeed;
+ }
+
+ function canAnchor() {
+  return state === 'aboard' && !anchored && distanceToJetty > stepOffReach
+   && Math.abs(speed) <= stepOffSpeed
+   && groundHeight(boat.position.x, boat.position.z) < -.5;
+ }
+
+ function dropAnchor() {
+  if (!canAnchor()) return false;
+  boat.localToWorld(cleat.set(1.8, .24, 0));
+  anchor.set(cleat.x, groundHeight(cleat.x, cleat.z), cleat.z);
+  anchored = anchorLine.visible = true;
+  speed = 0;
+  return true;
+ }
+
+ function raiseAnchor() {
+  if (!anchored) return false;
+  anchored = anchorLine.visible = false;
+  return true;
  }
 
  function beginStep(next) {
@@ -89,6 +119,7 @@ export function createDinghy(world, water, groundHeight) {
 
  function reset() {
   if (state !== 'ashore') standOnJetty();
+  raiseAnchor();
   speed = heading = stroke = 0;
   boat.position.copy(mooring);
   boat.rotation.set(0, 0, 0, 'YXZ');
@@ -130,7 +161,7 @@ export function createDinghy(world, water, groundHeight) {
   }
  }
 
- function moveOars(dt, throttle, steer) {
+ function moveOars(dt, throttle, steer, fishing) {
   if (throttle || steer) stroke += dt * (4.5 + Math.abs(speed) * .55);
   const blend = 1 - Math.exp(-dt * 10);
   for (let i = 0; i < oars.length; i++) {
@@ -139,12 +170,12 @@ export function createDinghy(world, water, groundHeight) {
    boat.localToWorld(oarTip.set(oar.position.x, 0, side * 1.95));
    const overDeck = oarTip.x > deck.minX - .85 && oarTip.x < deck.maxX + .85
     && Math.abs(oarTip.z - deck.z) < deck.width / 2 + .45;
-   const deployed = state === 'aboard' && !overDeck;
+   const deployed = state === 'aboard' && !anchored && !overDeck;
    const effort = clamp(throttle - steer * side, -1, 1);
    const sweep = Math.sin(stroke) * effort;
    oar.rotation.y = lerp(oar.rotation.y, side * (deployed ? -.12 + .57 * sweep : 1.48), blend);
    oar.rotation.x = lerp(oar.rotation.x, side * (deployed ? -.08 + .19 * Math.cos(stroke) * effort : -.04), blend);
-   if (state === 'aboard') arms[1 - i].rotation.x = lerp(arms[1 - i].rotation.x, deployed ? -.63 - .26 * sweep : -.33, blend);
+   if (state === 'aboard' && !fishing) arms[1 - i].rotation.x = lerp(arms[1 - i].rotation.x, deployed ? -.63 - .26 * sweep : -.33, blend);
   }
  }
 
@@ -164,14 +195,21 @@ export function createDinghy(world, water, groundHeight) {
   afloat = true;
  }
 
- function update(time, dt, throttle = 0, steer = 0) {
+ function update(time, dt, throttle = 0, steer = 0, fishing = false) {
   if (state === 'aboard') {
-   row(dt, throttle, steer);
+   if (!anchored) row(dt, throttle, steer);
+   else throttle = steer = 0;
    findDock();
   }
   floatHull(dt);
   wake.update(time, boat.position, heading, speed);
-  moveOars(dt, throttle, steer);
+  moveOars(dt, throttle, steer, fishing);
+  if (anchored) {
+   boat.localToWorld(cleat.set(1.8, .24, 0));
+   anchorPoints.setXYZ(0, cleat.x, cleat.y, cleat.z);
+   anchorPoints.setXYZ(1, anchor.x, anchor.y, anchor.z);
+   anchorPoints.needsUpdate = true;
+  }
   if (state === 'ashore') return;
 
   boat.localToWorld(seat.copy(boatSeat));
@@ -199,9 +237,10 @@ export function createDinghy(world, water, groundHeight) {
  findDock();
  return {
   get state() { return state; },
+  get anchored() { return anchored; },
   get heading() { return heading; },
   get distanceToJetty() { return distanceToJetty; },
   get nearJetty() { return distanceToJetty <= stepOffReach; },
-  canBoard, canDisembark, board, disembark, reset, update,
+  canAnchor, dropAnchor, raiseAnchor, canBoard, canDisembark, board, disembark, reset, update,
  };
 }

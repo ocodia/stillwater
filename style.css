@@ -45,3 +45,8 @@ body.fishing #mobile,body.dinghy-transfer #mobile{display:none}
 #catch-log-entries li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:12px 0;border-top:1px solid #ffffff28}
 #catch-log-entries li:last-child{padding-bottom:3px}
 #catch-log-entries small{grid-column:1 / -1;color:#c4d7d0;font-size:12px}
+
+#anchor-action{position:absolute;right:max(16px,env(safe-area-inset-right));bottom:max(140px,calc(env(safe-area-inset-bottom) + 122px));border:1px solid #ffffff28;border-radius:14px;background:#172f30ed;padding:13px 22px}
+#anchor-action:hover:not(:disabled),#anchor-action:focus-visible{background:#274344}
+#anchor-action:disabled{opacity:.65;cursor:default}
+#anchor-action:not([hidden])+#dinghy-status{bottom:max(192px,calc(env(safe-area-inset-bottom) + 174px))}

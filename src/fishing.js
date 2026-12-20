@@ -45,7 +45,7 @@ function createRod(arm) {
  return { rod, handle };
 }
 
-export function createFishing(scene, world, groundHeight, water, onCatch = () => {}) {
+export function createFishing(scene, world, groundHeight, water, onCatch = () => {}, dinghy = null) {
  const { bothy, fisherman, arms } = world;
  const spotX = bothy.minX - 4.7, spotZ = bothy.maxZ + 4;
  const arm = arms[1];
@@ -55,6 +55,24 @@ export function createFishing(scene, world, groundHeight, water, onCatch = () =>
  const releaseStart = new T.Vector3(), releasePoint = new T.Vector3();
  const releaseRotation = new T.Euler();
  const trout = createTrout(scene);
+ const fishingCentre = new T.Vector3();
+ const facing = new T.Quaternion(), up = new T.Vector3(0, 1, 0);
+ const releaseDirection = new T.Vector3();
+ let fromBoat = false, castBlocked = false;
+
+ function openWater(x, z, depth = .5) {
+  const { deck } = world;
+  return groundHeight(x, z) < -depth
+   && !(x >= deck.minX - .3 && x <= deck.maxX + .3 && Math.abs(z - deck.z) <= deck.width / 2 + .3);
+ }
+
+ function clearWaterPath(x, z, endX, endZ) {
+  const steps = Math.max(1, Math.ceil(Math.hypot(endX - x, endZ - z)));
+  for (let i = 0; i <= steps; i++) {
+   if (!openWater(lerp(x, endX, i / steps), lerp(z, endZ, i / steps))) return false;
+  }
+  return true;
+ }
 
  const markerGeometry = new T.RingGeometry(.34, .43, 32).rotateX(-Math.PI / 2);
  const markerVertices = markerGeometry.attributes.position;
@@ -103,14 +121,27 @@ export function createFishing(scene, world, groundHeight, water, onCatch = () =>
  }
 
  function canFish() {
+  if (dinghy && dinghy.state !== 'ashore') return dinghy.state === 'aboard' && dinghy.anchored;
   const { x, y, z } = fisherman.position;
   return Math.hypot(x - spotX, z - spotZ) <= fishingRadius && Math.abs(y - groundHeight(x, z)) < .08;
  }
 
  function enter() {
   if (state !== 'walking' || !canFish()) return false;
-  aimYaw = Math.PI / 2;
-  fisherman.rotation.y = -Math.PI / 2;
+  fromBoat = Boolean(dinghy?.anchored);
+  castBlocked = false;
+  aimYaw = fromBoat ? dinghy.heading + Math.PI / 2 : Math.PI / 2;
+  if (fromBoat) {
+   fishingCentre.copy(world.boat.position);
+   // Prefer a bearing with clear water ahead, without limiting subsequent aim.
+   for (let i = 0; i < 8; i++) {
+    const angle = aimYaw + i * Math.PI / 4;
+    if (clearWaterPath(fishingCentre.x, fishingCentre.z, fishingCentre.x - Math.sin(angle) * 12, fishingCentre.z - Math.cos(angle) * 12)) {
+     aimYaw = angle;
+     break;
+    }
+   }
+  } else fisherman.rotation.y = -Math.PI / 2;
   marker.visible = false;
   handle.rotation.x = 0;
   rod.rotation.z = 0;
@@ -121,6 +152,8 @@ export function createFishing(scene, world, groundHeight, water, onCatch = () =>
 
  function leave() {
   if (state !== 'walking') arm.rotation.x = 0;
+  fromBoat = false;
+  castBlocked = false;
   marker.visible = true;
   rod.visible = float.visible = line.visible = ripple.visible = false;
   trout.model.visible = false;
@@ -136,6 +169,7 @@ export function createFishing(scene, world, groundHeight, water, onCatch = () =>
 
  function press() {
   if (state === 'ready' || state === 'landed' || state === 'released' || state === 'escaped') {
+   castBlocked = false;
    float.visible = line.visible = true;
    trout.model.visible = false;
    escapeReason = '';
@@ -171,10 +205,17 @@ export function createFishing(scene, world, groundHeight, water, onCatch = () =>
   const { model } = trout;
   releaseStart.copy(model.position);
   releaseRotation.copy(model.rotation);
-  // Use the shallow shelf beside the rod and keep the splash clear of the fisherman.
-  const x = spotX - 5.5;
-  const z = model.position.z + (x - model.position.x) * Math.cos(aimYaw) / Math.sin(aimYaw) - 2.1;
-  releasePoint.set(x, 0, z);
+  if (fromBoat) {
+   // Lower the fish beside the hull, then let it swim away along the cast bearing.
+   releaseDirection.set(-Math.sin(castYaw), 0, -Math.cos(castYaw));
+   releasePoint.copy(fisherman.position).addScaledVector(releaseDirection, 3.2);
+   releasePoint.y = 0;
+  } else {
+   // Use the shallow shelf beside the rod and keep the splash clear of the fisherman.
+   const x = spotX - 5.5;
+   const z = model.position.z + (x - model.position.x) * Math.cos(aimYaw) / Math.sin(aimYaw) - 2.1;
+   releasePoint.set(x, 0, z);
+  }
   line.visible = ripple.visible = false;
   rippleAge = Infinity;
   changeState('releasing');
@@ -192,6 +233,11 @@ export function createFishing(scene, world, groundHeight, water, onCatch = () =>
   origin.copy(rodTip);
   const distance = lerp(9.5, 23, power);
   landing.set(origin.x - Math.sin(castYaw) * distance, 0, origin.z - Math.cos(castYaw) * distance);
+  if (fromBoat && !clearWaterPath(fishingCentre.x, fishingCentre.z, landing.x, landing.z)) {
+   castBlocked = true;
+   changeState('ready');
+   return;
+  }
   landing.y = water.surfaceHeight(landing.x, landing.z) + .09;
   flightTime = lerp(.92, 1.55, power);
   changeState('airborne');
@@ -204,8 +250,25 @@ export function createFishing(scene, world, groundHeight, water, onCatch = () =>
 
  function noticeBait(x, z) {
   // The trout cruises a fixed oval offshore, independent of the cast.
-  const patrolX = spotX - 17 + Math.cos(patrolAngle) * 4;
-  const patrolZ = spotZ + Math.sin(patrolAngle) * 6;
+  let patrolX = spotX - 17 + Math.cos(patrolAngle) * 4;
+  let patrolZ = spotZ + Math.sin(patrolAngle) * 6;
+  if (fromBoat) {
+   // Nearby simulated patrols cruise around the anchorage, independently of bait placement.
+   let best = detectionRange;
+   for (let i = 0; i < 8; i++) {
+    const angle = i * Math.PI / 4 + Math.sin(patrolAngle) * .14;
+    const radius = 17 + Math.cos(patrolAngle + i) * 2;
+    const px = fishingCentre.x + Math.cos(angle) * radius;
+    const pz = fishingCentre.z + Math.sin(angle) * radius;
+    const distance = Math.hypot(x - px, z - pz);
+    if (distance < best && clearWaterPath(px, pz, x, z)) {
+     best = distance;
+     patrolX = px;
+     patrolZ = pz;
+    }
+   }
+   if (best === detectionRange) return;
+  }
   const dx = x - patrolX, dz = z - patrolZ;
   if (Math.hypot(dx, dz) > detectionRange) return;
 
@@ -279,7 +342,8 @@ export function createFishing(scene, world, groundHeight, water, onCatch = () =>
     const weightKg = Math.round(86 * (lengthCm / 42) ** 3) / 100;
     onCatch({
      species: 'Brown trout',
-     location: 'Bothy bank',
+     location: fromBoat ? `Loch · ${Math.round(Math.abs(hookedAt.x))} m ${hookedAt.x < 0 ? 'W' : 'E'}, ${Math.round(Math.abs(hookedAt.z))} m ${hookedAt.z < 0 ? 'N' : 'S'}` : 'Bothy bank',
+     ...(fromBoat ? { position: { x: hookedAt.x, z: hookedAt.z } } : {}),
      lengthCm,
      weightKg,
      landedAt: new Date().toISOString(),
@@ -326,11 +390,12 @@ export function createFishing(scene, world, groundHeight, water, onCatch = () =>
   if (rippleAge === Infinity) startRipple(releasePoint);
   const progress = clamp((age - lowerTime) / swimAwayTime, 0, 1);
   const dive = smoothstep(progress, .24, 1);
-  const swimZ = -swimAwayDistance * Math.cos(aimYaw) / Math.sin(aimYaw) - .85;
-  const x = releasePoint.x - progress * swimAwayDistance;
+  const swimX = fromBoat ? releaseDirection.x * swimAwayDistance : -swimAwayDistance;
+  const swimZ = fromBoat ? releaseDirection.z * swimAwayDistance : -swimAwayDistance * Math.cos(aimYaw) / Math.sin(aimYaw) - .85;
+  const x = releasePoint.x + progress * swimX;
   const z = releasePoint.z + progress * swimZ;
   model.position.set(x, water.surfaceHeight(x, z) + .08 - dive * .55, z);
-  model.rotation.y = lerp(entryYaw, -Math.PI + Math.atan2(swimZ, swimAwayDistance), progress);
+  model.rotation.y = lerp(entryYaw, -Math.PI + Math.atan2(swimZ, -swimX), progress);
   model.rotation.z = -.08 - dive * .27;
   if (progress === 1) {
    model.visible = false;
@@ -439,7 +504,11 @@ export function createFishing(scene, world, groundHeight, water, onCatch = () =>
   if (state === 'walking') return;
   age += dt;
   if (state === 'ready' || state === 'charging') aimYaw = yaw;
-  fisherman.rotation.y = aimYaw - Math.PI;
+  if (fromBoat) {
+   // Preserve hull pitch and roll while the seated fisherman turns to aim.
+   facing.setFromAxisAngle(up, aimYaw - Math.PI - dinghy.heading);
+   fisherman.quaternion.copy(world.boat.quaternion).multiply(facing);
+  } else fisherman.rotation.y = aimYaw - Math.PI;
   const charge = state === 'charging' ? Math.min(1, age / chargeTime) : 0;
   const throwing = state === 'swing' || state === 'airborne';
   const fighting = state === 'fighting';
@@ -487,6 +556,9 @@ export function createFishing(scene, world, groundHeight, water, onCatch = () =>
  leave();
  return {
   get state() { return state; },
+  get fromBoat() { return fromBoat; },
+  get aimYaw() { return aimYaw; },
+  get castBlocked() { return castBlocked; },
   get active() { return state !== 'walking'; },
   get charge() { return state === 'charging' ? Math.min(1, age / chargeTime) : 0; },
   get hookTimeLeft() { return state === 'bite' ? 1 - age / hookWindow : 0; },

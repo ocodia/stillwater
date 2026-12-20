@@ -41,10 +41,11 @@ export function connectFishingControls(fishing, cameraRig, followPlayer) {
   const { state, active, reeling, pulling, escapeReason } = fishing;
   enterButton.hidden = active || cameraRig.isOverview || !fishing.canFish();
   let message = statusText[state] ?? '';
+  if (state === 'ready' && fishing.castBlocked) message = 'Aim towards open water and cast again.';
   if (state === 'floating' && reeling) message = 'Reeling in…';
   if (state === 'escaped') message = escapeReason + ' Try another cast.';
   if (state === 'fighting') {
-   if (fishing.stamina === 0) message = 'Trout tired. Reel it to the bank.';
+   if (fishing.stamina === 0) message = fishing.fromBoat ? 'Trout tired. Reel it to the boat.' : 'Trout tired. Reel it to the bank.';
    else if (pulling) message = 'Trout pulling. Let go to ease the line.';
    else message = 'Trout resting. Hold to reel.';
   }
@@ -76,7 +77,7 @@ export function connectFishingControls(fishing, cameraRig, followPlayer) {
 
  function enter() {
   if (cameraRig.isOverview || !fishing.enter()) return;
-  cameraRig.fish();
+  cameraRig.fish(fishing.aimYaw, fishing.fromBoat);
   update();
   action.focus({ preventScroll: true });
  }

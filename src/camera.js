@@ -9,7 +9,7 @@ export function createLochCamera(camera, groundHeight, bothy, playerPosition) {
  const target = new Vector3(), focus = new Vector3(), direction = new Vector3();
  let mode = 'follow';
  let yaw, pitch, zoom, goalYaw, goalPitch, goalZoom, boom;
- let lastHeading;
+ let lastHeading, boatFishing = false;
 
  function resetOrbit(angle, elevation, distance) {
   yaw = goalYaw = angle;
@@ -31,9 +31,10 @@ export function createLochCamera(camera, groundHeight, bothy, playerPosition) {
   resetOrbit(1.35, .79, 920);
  }
 
- function fish() {
+ function fish(angle = fishingYaw, aboard = false) {
+  boatFishing = aboard;
   mode = 'fishing';
-  resetOrbit(fishingYaw, .36, 9.8);
+  resetOrbit(angle, .36, 9.8);
   focusFishing();
   target.copy(focus);
  }
@@ -65,7 +66,7 @@ export function createLochCamera(camera, groundHeight, bothy, playerPosition) {
  function orbit(dx, dy) {
   goalYaw -= dx * .005;
   if (mode === 'fishing') {
-   goalYaw = MathUtils.clamp(goalYaw, fishingYaw - fishingArc, fishingYaw + fishingArc);
+   if (!boatFishing) goalYaw = MathUtils.clamp(goalYaw, fishingYaw - fishingArc, fishingYaw + fishingArc);
    goalPitch = MathUtils.clamp(goalPitch + dy * .004, .18, .7);
   } else {
    goalPitch = MathUtils.clamp(goalPitch + dy * .004, .12, mode === 'overview' ? 1.47 : 1.22);

@@ -170,7 +170,7 @@ assert.equal(world.boat.position.x, mooredX, 'Jetty reset returns the dinghy to 
 assert.equal(wake.visible, false, 'Jetty reset clears the old trail');
 
 const catches = [];
-const fishing = createFishing(scene, world, groundHeight, water, record => catches.push(record));
+const fishing = createFishing(scene, world, groundHeight, water, record => catches.push(record), dinghy);
 const float = scene.getObjectByName('Fishing float');
 const ripple = scene.getObjectByName('Fishing ripple');
 const trout = scene.getObjectByName('Brown trout');
@@ -189,6 +189,7 @@ assert.equal(fishing.releaseCatch(), false, 'Release is only available after lan
 function advanceFishing(frames) {
  for (let frame = 0; frame < frames; frame++) {
   water.uniforms.time.value += dt;
+  dinghy.update(water.uniforms.time.value, dt, 0, 0, fishing.active);
   rig.update(0, 0, dt);
   fishing.update(dt, rig.yaw);
  }
@@ -349,4 +350,88 @@ cast(10);
 advanceTo('investigating');
 fishing.leave();
 assert.equal(trout.visible, false, 'Leaving clears the approaching trout');
+// Repeat the entire catch loop from the dinghy.
+walker.reset();
+rig.follow();
+assert.equal(dinghy.dropAnchor(), false, 'Cannot anchor from land');
+walk(1, 0, 47);
+assert.equal(dinghy.board(), true);
+rockDinghy(45);
+assert.equal(fishing.enter(), false, 'Fishing requires the anchor');
+assert.equal(dinghy.dropAnchor(), false, 'Do not anchor beside the jetty');
+rockDinghy(150, 1);
+assert.equal(dinghy.dropAnchor(), false, 'Slow the dinghy before anchoring');
+rockDinghy(180);
+assert.equal(dinghy.dropAnchor(), true);
+assert.equal(dinghy.anchored, true);
+const anchorRope = scene.getObjectByName('Anchor rope');
+assert.equal(anchorRope.visible, true);
+const anchoredPosition = world.boat.position.clone();
+const anchoredHeading = dinghy.heading;
+rockDinghy(120, 1, 1);
+assert.equal(world.boat.position.x, anchoredPosition.x);
+assert.equal(world.boat.position.z, anchoredPosition.z);
+assert.equal(dinghy.heading, anchoredHeading);
+assert.notEqual(world.boat.position.y, anchoredPosition.y, 'Anchored boat still rocks in waves');
+assert.equal(wake.visible, false);
+assert.equal(dinghy.disembark(), false);
+assert.equal(fishing.enter(), true);
+assert.equal(fishing.fromBoat, true);
+rig.fish(fishing.aimYaw, true);
+advanceFishing(60);
+const firstAngle = rig.yaw;
+rig.orbit(-300, 0);
+advanceFishing(60);
+assert.ok(rig.yaw > firstAngle + 1, 'Boat fishing can aim beyond the bank arc');
+cast(10);
+assert.ok(Math.abs(float.position.z - anchoredPosition.z) > 8, 'A sideways cast lands away from the bow');
+fishing.press();
+advanceFishing(240);
+assert.equal(fishing.state, 'ready');
+fishing.leave();
+assert.equal(fishing.enter(), true);
+rig.fish(fishing.aimYaw, true);
+advanceFishing(60);
+// Catch and release, using the same hook and tension mechanics as the bank.
+hookTrout();
+const hookPosition = float.position.clone();
+for (let frame = 0; frame < 900 && fishing.state === 'fighting'; frame++) {
+ if (fishing.pulling && fishing.reeling) fishing.release();
+ if (!fishing.pulling && !fishing.reeling) fishing.press();
+ advanceFishing(1);
+}
+assert.equal(fishing.state, 'landed');
+assert.equal(catches.length, 2);
+assert.match(catches[1].location, /^Loch · /);
+assert.equal(catches[1].position.x, hookPosition.x);
+assert.equal(catches[1].position.z, hookPosition.z);
+advanceFishing(60);
+assert.ok(walker.position.distanceTo(world.boat.localToWorld(world.boatSeat.clone())) < 1e-6);
+assert.equal(fishing.releaseCatch(), true);
+advanceTo('released');
+assert.equal(trout.visible, false);
+assert.ok(trout.position.y < water.surfaceHeight(trout.position.x, trout.position.z));
+assert.equal(catches.length, 2);
+fishing.leave();
+rig.showOverview();
+rockDinghy(60);
+assert.equal(dinghy.anchored, true);
+assert.equal(dinghy.state, 'aboard');
+assert.equal(dinghy.raiseAnchor(), true);
+assert.equal(anchorRope.visible, false);
+rig.row(dinghy.heading);
+rockDinghy(90, 1);
+assert.ok(world.boat.position.x < anchoredPosition.x - 4, 'Rowing resumes after raising anchor');
+rockDinghy(180);
+assert.equal(dinghy.dropAnchor(), true);
+assert.equal(fishing.enter(), true);
+fishing.leave();
+dinghy.reset();
+walker.reset();
+assert.equal(dinghy.anchored, false);
+assert.equal(anchorRope.visible, false);
+assert.equal(wake.visible, false);
+assert.equal(dinghy.state, 'ashore');
+assert.ok(walker.position.equals(world.spawn));
+
 console.log({meshes,triangles,instances});

@@ -29,7 +29,7 @@ try {
  const walker = createWalker(world, groundHeight);
  const dinghy = createDinghy(world, water, groundHeight);
  const cameraRig = createLochCamera(camera, groundHeight, world.bothy, walker.position);
- const fishing = createFishing(scene, world, groundHeight, water, record => catchLog.recordCatch(record));
+ const fishing = createFishing(scene, world, groundHeight, water, record => catchLog.recordCatch(record), dinghy);
 
  const keys = new Set(), touchMoves = new Map(), orbitPoints = new Map();
  const moveKeys = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'];
@@ -103,9 +103,13 @@ try {
   cameraRig.follow();
   overviewButton.setAttribute('aria-pressed', 'false');
  }
- const fishingControls = connectFishingControls(fishing, cameraRig, followPlayer);
+ const fishingControls = connectFishingControls(fishing, cameraRig, () => {
+  if (dinghy.state === 'aboard') cameraRig.row(dinghy.heading);
+  else followPlayer();
+ });
  const dinghyButton = $('#dinghy-action');
  const dinghyStatus = $('#dinghy-status');
+ const anchorButton = $('#anchor-action');
  const walkingLabels = { w: 'Move forward', a: 'Move left', s: 'Move back', d: 'Move right' };
  const rowingLabels = { w: 'Row forward', a: 'Steer left', s: 'Row backward', d: 'Steer right' };
  let lastDinghyState, lastRowingControls;
@@ -115,9 +119,16 @@ try {
   const rowing = state === 'aboard' && !cameraRig.isOverview;
   dinghyButton.hidden = fishing.active || cameraRig.isOverview
    || !(transferring || dinghy.canBoard() || dinghy.canDisembark());
-  dinghyStatus.hidden = !rowing || !dinghyButton.hidden;
+  anchorButton.hidden = !rowing || fishing.active || dinghy.nearJetty;
+  anchorButton.disabled = !dinghy.anchored && !dinghy.canAnchor();
+  const anchorLabel = dinghy.anchored ? 'Raise anchor' : 'Drop anchor';
+  if (anchorButton.textContent !== anchorLabel) {
+   anchorButton.textContent = anchorLabel;
+   anchorButton.setAttribute('aria-pressed', String(dinghy.anchored));
+  }
+  dinghyStatus.hidden = !rowing || fishing.active || !dinghyButton.hidden;
   if (!dinghyStatus.hidden) {
-   const text = dinghy.nearJetty ? 'Ease off to step onto the jetty' : `Jetty · ${Math.ceil(dinghy.distanceToJetty)} m`;
+   const text = dinghy.anchored ? 'Anchored' : dinghy.nearJetty ? 'Ease off to step onto the jetty' : !dinghy.canAnchor() ? 'Slow in deeper water to anchor' : `Jetty · ${Math.ceil(dinghy.distanceToJetty)} m`;
    if (dinghyStatus.textContent !== text) dinghyStatus.textContent = text;
   }
   document.body.classList.toggle('dinghy-transfer', transferring && !cameraRig.isOverview);
@@ -141,11 +152,28 @@ try {
   dinghyButton.focus({ preventScroll: true });
   return true;
  }
+ function useAnchor() {
+  if (cameraRig.isOverview || fishing.active || catchLog.isOpen) return;
+  if (dinghy.anchored ? dinghy.raiseAnchor() : dinghy.dropAnchor()) {
+   clearMovement();
+   fishingControls.update();
+   updateDinghyControls();
+  }
+ }
+ anchorButton.onclick = useAnchor;
  dinghyButton.onclick = useDinghy;
  addEventListener('keydown', event => {
-  if (event.key.toLowerCase() !== 'e' || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
+  if (event.repeat || event.metaKey || event.ctrlKey || event.altKey || catchLog.isOpen) return;
+  if (event.key.toLowerCase() === 'q') {
+   useAnchor();
+   return;
+  }
+  if (event.key.toLowerCase() !== 'e') return;
   if (useDinghy()) event.preventDefault();
-  else if (dinghy.state === 'ashore') fishingControls.interact();
+  else if (dinghy.state === 'ashore' || dinghy.anchored) {
+   event.preventDefault();
+   fishingControls.interact();
+  }
  });
  const catchLog = connectCatchLog(() => {
   clearMovement();
@@ -188,8 +216,8 @@ try {
   const atPlay = !cameraRig.isOverview && !catchLog.isOpen;
   if (atPlay && !fishing.active && dinghyState === 'ashore') walker.update(forward, right, cameraRig.yaw, dt);
   water.uniforms.time.value=t;
-  const rowing = atPlay && dinghyState === 'aboard';
-  dinghy.update(t, dt, rowing ? forward : 0, rowing ? right : 0);
+  const rowing = atPlay && dinghyState === 'aboard' && !fishing.active;
+  dinghy.update(t, dt, rowing ? forward : 0, rowing ? right : 0, fishing.active);
   if (!cameraRig.isOverview && dinghy.state !== dinghyState) {
    if (dinghy.state === 'aboard') cameraRig.row(dinghy.heading);
    if (dinghy.state === 'ashore') followPlayer();

@@ -1,5 +1,6 @@
 import * as T from '../assets/vendor/three.module.js';
 import { random } from './random.js';
+import { createPerchShoreCover, reedbankArea } from './perch-shores.js';
 
 function plantGeometry(cattail) {
  const positions = [], colours = [];
@@ -51,7 +52,7 @@ function plantGeometry(cattail) {
 }
 
 export function createReedbank(scene, groundHeight, water, bothy) {
- const rng = random(381), dummy = new T.Object3D();
+ const rng = random(381), dummy = new T.Object3D(), shade = new T.Color();
  const x0 = bothy.minX - 10.3, z0 = bothy.maxZ + 7.8;
  const reedMaterial = new T.MeshStandardMaterial({ vertexColors: true, roughness: .96, side: T.DoubleSide });
  reedMaterial.onBeforeCompile = shader => {
@@ -76,7 +77,7 @@ export function createReedbank(scene, groundHeight, water, bothy) {
    dummy.rotation.set(0, yaw, 0);
    dummy.updateMatrix();
    mesh.setMatrixAt(i, dummy.matrix);
-   if (tint) mesh.setColorAt(i, tint);
+   if (tint) mesh.setColorAt(i, typeof tint === 'number' ? shade.setScalar(tint) : tint);
   });
   scene.add(mesh);
   return mesh;
@@ -113,7 +114,8 @@ export function createReedbank(scene, groundHeight, water, bothy) {
   pads.push({ x, z, size, yaw: rng() * Math.PI * 2 });
  }
 
- populate('Reedbank cattails', plantGeometry(true), reedMaterial, reeds);
+ const cattailGeometry = plantGeometry(true);
+ populate('Reedbank cattails', cattailGeometry, reedMaterial, reeds);
  populate('Reedbank submerged plants', plantGeometry(false), reedMaterial, weeds);
  populate('Reedbank rocks', new T.IcosahedronGeometry(1, 0), new T.MeshStandardMaterial({ roughness: .97 }), rocks);
  const lilyPads = new T.InstancedMesh(new T.CircleGeometry(1, 14, .16, 5.96).rotateX(-Math.PI / 2),
@@ -137,5 +139,26 @@ export function createReedbank(scene, groundHeight, water, bothy) {
  update();
  lilyPads.computeBoundingSphere();
  lilyPads.boundingSphere.radius += .4;
- return { update };
+ const margins = createPerchShoreCover(groundHeight).map(({ area, sites, routes, beds }) => {
+  for (const [index, bed] of beds.entries()) {
+   const reeds = populate(`${area.name} · reed bed ${index + 1}`, cattailGeometry, reedMaterial, bed);
+   reeds.computeBoundingSphere();
+   reeds.boundingSphere.radius += 1;
+  }
+  return { area, sites, routes };
+ });
+ const perchCover = {
+  area: reedbankArea,
+  sites: [
+   { id: 'cattails', name: 'Cattail shoal', x: x0 - .9, z: z0 + .35, colour: '#68e1eb' },
+   { id: 'rocks', name: 'Rock shoal', x: x0 - 3.7, z: z0 + 1.45, colour: '#f2d37d' },
+  ],
+  routes: [
+   [[-2.9, -3.8], [-6, -5.3], [-9.1, -2.2], [-5.7, -.7], [-2.5, -2.1]],
+   [[-5.1, 1.55], [-9.4, .2], [-11.9, 3.3], [-8.25, 5.8]],
+   [[-3.7, 5.5], [-7.1, 8.8], [-11, 7.7], [-8.5, 4.6]],
+  ].map(route => route.map(([x, z]) => ({ x: x0 + x, z: z0 + z }))),
+  rocks, margins,
+ };
+ return { update, perchCover };
 }

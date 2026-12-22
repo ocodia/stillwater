@@ -2,6 +2,7 @@
 button[aria-pressed="true"]{background:#ffffff28}
 #view, #mobile{-webkit-touch-callout:none;user-select:none}
 body.fishing #mobile,body.dinghy-transfer #mobile{display:none}
+body.following-fish :is(#fishing-controls,#fish-enter,#dinghy-action,#dinghy-status,#anchor-action,#mobile){display:none}
 #fish-enter,#dinghy-action,#dinghy-status,#fishing-controls{position:absolute;right:max(16px,env(safe-area-inset-right));bottom:max(88px,calc(env(safe-area-inset-bottom) + 70px));border:1px solid #ffffff28;border-radius:14px;background:#172f30ed}
 #fish-enter,#dinghy-action{padding:13px 22px}
 #dinghy-status{padding:10px 14px;font-size:12px}
@@ -10,17 +11,20 @@ body.fishing #mobile,body.dinghy-transfer #mobile{display:none}
 #dinghy-action[aria-disabled="true"]{cursor:default;color:#c4d7d0}
 #fishing-controls{width:min(265px,calc(100vw - 32px));padding:9px;color:#f3edde;accent-color:#e7b842;user-select:none;-webkit-touch-callout:none}
 #fish-status{padding:3px 6px 8px;font-size:12px}
+#fishing-rig-control:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 6px 6px;font-size:12px}
+#fishing-rig{color-scheme:dark;padding:4px 8px}
 #fishing-controls progress{width:100%;height:9px}
 #cast-power,#hook-window{margin:0 0 8px}
 #fishing-controls[data-state="bite"] #fish-status{color:#ffda8d;font-size:14px;font-weight:700}
 #fight-meters{padding:0 6px 8px}
 #fight-meters label{display:grid;grid-template-columns:90px 1fr;align-items:center;gap:8px;font-size:11px;line-height:1.55}
-#trout-stamina{accent-color:#9dc2ae}
+#fish-stamina{accent-color:#9dc2ae}
 #line-tension.danger{accent-color:#f49373}
 #fish-actions{display:flex;justify-content:flex-end;gap:6px}
 #fish-action{min-width:110px;background:#e7b842;color:#26352d;font-weight:600}
 #fish-action:hover,#fish-action:focus-visible{background:#f0c75c}
 #fish-action[aria-disabled="true"]{opacity:.5;cursor:default}
+#fishing-controls[data-state="landed"] #fish-action{visibility:hidden}
 #bait-depth-controls:not([hidden]){display:grid;grid-template-columns:42px 1fr 42px;align-items:center;gap:6px;margin-bottom:6px;padding:4px;border:1px solid #ffffff28;border-radius:9px;text-align:center}
 #bait-depth-controls button{min-height:40px;padding:4px;background:#ffffff12;font-size:20px;line-height:1}
 #bait-depth-controls button:hover,#bait-depth-controls button:focus-visible{background:#ffffff28}
@@ -45,16 +49,24 @@ body.cutaway :is(#anchor-action,#dinghy-status,#dinghy-action,#fish-enter){right
 .depth-tick[hidden]{display:none}
 .depth-tick::before{content:"";width:7px;height:1px;background:#f8f3e4b8}
 #fish-debug{position:absolute;top:max(156px,calc(env(safe-area-inset-top) + 132px));left:max(16px,env(safe-area-inset-left));max-width:min(290px,calc(100vw - 32px));max-height:56dvh;overflow:auto;padding:9px 11px;background:#172f30ed;border:1px solid #ffffff28;border-radius:10px;font-size:12px;color:#edf2e7}
+body.cutaway #fish-debug{top:max(185px,calc(env(safe-area-inset-top) + 161px))}
+@media(pointer:coarse) and (max-width:430px){
+ body.cutaway #fish-debug{top:max(212px,calc(env(safe-area-inset-top) + 188px));max-height:45dvh}
+}
+@media(max-width:430px){
+ body.following-fish #fish-debug{max-height:31dvh}
+}
 #fish-debug summary{cursor:pointer}
 #fish-debug label{display:block;margin:6px 0}
+#fish-debug select{max-width:100%;color-scheme:dark}
 #fish-debug input[type=number]{width:76px;color-scheme:dark}
+#fish-debug-stop{padding:5px 8px;background:#ffffff16}
+#fish-debug-shoals p{margin:6px 0}
 #fish-debug-inspector:not([hidden]){display:block;white-space:pre-line}
 #fish-debug-events{white-space:pre-line;color:#afd1c6}
 #instructions{max-height:calc(100dvh - 112px);overflow:auto}
 #fish-release{width:100%;margin-bottom:6px;background:#e7b842;color:#26352d;font-weight:600}
 #fish-release:hover,#fish-release:focus-visible{background:#f0c75c}
-#fishing-controls[data-state="landed"] #fish-action{background:#ffffff14;color:#f3edde}
-#fishing-controls[data-state="landed"] #fish-action:hover,#fishing-controls[data-state="landed"] #fish-action:focus-visible{background:#ffffff28}
 
 #corner-actions{position:absolute;top:max(48px,calc(env(safe-area-inset-top) + 24px));right:max(16px,env(safe-area-inset-right));display:flex;flex-direction:column;align-items:flex-end;gap:6px}
 #corner-actions button{border:1px solid #ffffff28;background:#172f30ed}

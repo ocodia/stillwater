@@ -3,26 +3,26 @@ const statusText = {
  charging: 'Release to cast.',
  swing: 'Casting…',
  airborne: 'Casting…',
- floating: 'Wait for a trout or reel in.',
- investigating: 'Trout approaching. Keep the bait still.',
+ lowering: 'Lowering the weighted bait…',
+ floating: 'Let the bait settle or reel in.',
+ soaking: 'Let the bait settle or reel in.',
  bite: 'Bite! Set the hook now.',
- landed: 'Brown trout landed!',
- releasing: 'Returning trout to the water…',
- released: 'Brown trout released.',
 };
 
 const actionText = {
  charging: 'Release to cast',
  swing: 'Casting…',
  airborne: 'Casting…',
+ lowering: 'Lowering…',
  floating: 'Hold to reel',
+ soaking: 'Hold to reel',
  investigating: 'Hold to reel',
  bite: 'Set hook',
  fighting: 'Hold to reel',
  releasing: 'Releasing…',
 };
 
-export function connectFishingControls(fishing, cameraRig, followPlayer) {
+export function connectFishingControls(fishing, cameraRig, followPlayer, canInteract = () => true) {
  const enterButton = document.querySelector('#fish-enter');
  const leaveButton = document.querySelector('#fish-leave');
  const releaseButton = document.querySelector('#fish-release');
@@ -32,42 +32,61 @@ export function connectFishingControls(fishing, cameraRig, followPlayer) {
  const hookWindow = document.querySelector('#hook-window');
  const fightMeters = document.querySelector('#fight-meters');
  const tension = document.querySelector('#line-tension');
- const stamina = document.querySelector('#trout-stamina');
+ const stamina = document.querySelector('#fish-stamina');
  const summary = document.querySelector('#catch-summary');
  const controls = document.querySelector('#fishing-controls');
+ const rigControl = document.querySelector('#fishing-rig-control');
+ const rigSelector = document.querySelector('#fishing-rig');
  const baitControls = document.querySelector('#bait-depth-controls');
  const shallower = document.querySelector('#bait-shallower');
  const deeper = document.querySelector('#bait-deeper');
  const baitDepth = document.querySelector('#bait-depth-value');
- let heldBy = null, lastState, lastStatus;
+ let heldBy = null, lastState, lastRig, lastStatus;
 
  function update() {
-  const { state, active, reeling, pulling, escapeReason } = fishing;
+  const { state, active, reeling, pulling, escapeReason, rig } = fishing;
+  const bottom = rig === 'bottom';
   enterButton.hidden = active || cameraRig.isOverview || !fishing.canFish();
+  rigControl.hidden = !fishing.fromBoat;
+  rigSelector.disabled = !fishing.canChooseRig;
+  if (rigSelector.value !== rig) rigSelector.value = rig;
   let message = statusText[state] ?? '';
-  if (state === 'ready' && fishing.castBlocked) message = 'Aim towards open water and cast again.';
-  if (state === 'floating' && reeling) message = 'Reeling in…';
-  if (state === 'escaped') message = escapeReason + ' Try another cast.';
+  if (state === 'ready' && bottom) message = 'Aim beside the dinghy and lower the bait.';
+  if (state === 'ready' && fishing.castBlocked) {
+   message = bottom ? 'Aim towards deeper water and lower again.' : 'Aim towards open water and cast again.';
+  }
+  if ((state === 'floating' || state === 'soaking') && reeling) message = 'Reeling in…';
+  if (state === 'bite' && bottom) message = 'The rod tip dipped. Set the hook now.';
+  if (state === 'investigating') message = `${fishing.fishName} approaching. Keep the bait still.`;
+  if (state === 'escaped') message = escapeReason + (bottom ? ' Lower the bait again.' : ' Try another cast.');
+  if (state === 'landed') message = `${fishing.species} landed!`;
+  if (state === 'releasing') message = `Returning ${fishing.fishName.toLowerCase()} to the water…`;
+  if (state === 'released') message = `${fishing.species} released.`;
   if (state === 'fighting') {
-   if (fishing.stamina === 0) message = fishing.fromBoat ? 'Trout tired. Reel it to the boat.' : 'Trout tired. Reel it to the bank.';
-   else if (pulling) message = 'Trout pulling. Let go to ease the line.';
-   else message = 'Trout resting. Hold to reel.';
+   if (fishing.stamina === 0) message = `${fishing.fishName} tired. Reel it to the ${fishing.fromBoat ? 'boat' : 'bank'}.`;
+   else if (pulling) message = `${fishing.fishName} pulling. Let go to ease the line.`;
+   else message = `${fishing.fishName} resting. Hold to reel.`;
   }
   if (message !== lastStatus) {
    status.textContent = message;
    lastStatus = message;
   }
-  if (state !== lastState) {
+  if (state !== lastState || rig !== lastRig) {
    document.body.classList.toggle('fishing', active);
    controls.hidden = !active;
    controls.dataset.state = state;
-   action.textContent = actionText[state] ?? 'Hold to cast';
-   action.setAttribute('aria-disabled', String(state === 'swing' || state === 'airborne' || state === 'releasing'));
+   action.textContent = actionText[state] ?? (bottom ? 'Lower bait' : 'Hold to cast');
+   action.setAttribute('aria-disabled', String(state === 'swing' || state === 'airborne' || state === 'lowering' || state === 'releasing'));
    power.hidden = state !== 'charging';
    hookWindow.hidden = state !== 'bite';
    summary.hidden = state !== 'landed' && state !== 'releasing' && state !== 'released';
    releaseButton.hidden = state !== 'landed';
+   if (state === 'landed') {
+    releaseButton.textContent = `Release ${fishing.fishName.toLowerCase()}`;
+    if (document.activeElement === action || document.activeElement === document.body) releaseButton.focus({ preventScroll: true });
+   }
    lastState = state;
+   lastRig = rig;
   }
   if (state === 'charging') power.value = fishing.charge;
   if (state === 'bite') hookWindow.value = fishing.hookTimeLeft;
@@ -78,14 +97,14 @@ export function connectFishingControls(fishing, cameraRig, followPlayer) {
    stamina.value = fishing.stamina;
   }
 
-  const showDepth = fishing.canAdjustBait;
+  const showDepth = fishing.canAdjustBait || state === 'lowering';
   if (!showDepth && active && baitControls.contains(document.activeElement)) action.focus({ preventScroll: true });
   baitControls.hidden = !showDepth;
   if (showDepth) {
    const label = `${fishing.baitDepth.toFixed(2)} m`;
    if (baitDepth.value !== label) baitDepth.value = label;
-   shallower.disabled = !fishing.canRaiseBait;
-   deeper.disabled = !fishing.canLowerBait;
+   shallower.disabled = !fishing.canAdjustBait || !fishing.canRaiseBait;
+   deeper.disabled = !fishing.canAdjustBait || !fishing.canLowerBait;
   }
  }
 
@@ -130,7 +149,7 @@ export function connectFishingControls(fishing, cameraRig, followPlayer) {
   fishing.cancelPress();
  }
 
- function releaseTrout() {
+ function releaseFish() {
   if (!fishing.releaseCatch()) return;
   heldBy = null;
   update();
@@ -145,12 +164,18 @@ export function connectFishingControls(fishing, cameraRig, followPlayer) {
 
  enterButton.onclick = enter;
  leaveButton.onclick = returnToWalking;
- releaseButton.onclick = releaseTrout;
+ releaseButton.onclick = releaseFish;
+ rigSelector.addEventListener('change', () => {
+  fishing.setRig(rigSelector.value);
+  action.focus({ preventScroll: true });
+  update();
+ });
+ rigSelector.addEventListener('keydown', event => event.stopPropagation());
  shallower.onclick = () => changeBaitDepth(-1);
  deeper.onclick = () => changeBaitDepth(1);
  addEventListener('keydown', event => {
   if (event.metaKey || event.ctrlKey || event.altKey) return;
-  if (!fishing.active) return;
+  if (!fishing.active || !canInteract()) return;
   if ((event.key === '[' || event.key === ']') && fishing.canAdjustBait && !event.target.closest?.('dialog')) {
    event.preventDefault();
    if (!event.repeat) changeBaitDepth(event.key === '[' ? -1 : 1);
@@ -158,7 +183,7 @@ export function connectFishingControls(fishing, cameraRig, followPlayer) {
   }
   if (event.key.toLowerCase() === 'r' && !event.repeat && fishing.state === 'landed') {
    event.preventDefault();
-   releaseTrout();
+   releaseFish();
   }
   if (event.key === 'Escape') {
    event.preventDefault();

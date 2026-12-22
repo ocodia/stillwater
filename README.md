@@ -1,6 +1,6 @@
-# Stillwater · v0.7.3 Beneath the Surface
+# Stillwater · v0.7.5 Beneath the Surface
 
-A no-build 3D Scottish loch prototype. Row the dinghy out from the jetty, anchor and fish for brown trout anywhere suitable on the loch, or walk to the bothy bank. Overview shows the loch from above.
+A no-build 3D Scottish loch prototype. Float fish for brown trout and European perch, or lower a bottom rig for Arctic char from the anchored dinghy. Overview shows the loch from above.
 
 ## Run on the Mac mini
 
@@ -12,6 +12,8 @@ python3 -m http.server 8011 --bind 127.0.0.1
 ```
 
 Open [Stillwater on Mini](http://127.0.0.1:8011/) in a browser with WebGL 2. No npm install, build step, account or Blender is needed. Three.js r170 is bundled under its [MIT licence](assets/vendor/THREE-LICENSE.txt). Don't open `index.html` as a file; the browser loads ES modules over HTTP. Stop the server with Ctrl+C. If port 8011 is already serving Stillwater, reuse it; if it serves another project, choose a free port and change the URL to match. The optional `npm start` script uses port 8000 and binds to all interfaces for testing on a trusted LAN.
+
+Auto and High show real-time reflections and nearby soft sunlight shadows. Eco, Overview and underwater views skip both extra passes. Look for the bothy lantern at dusk and mixed pine and birch woods on the rocky shores.
 
 ## Controls
 
@@ -39,29 +41,37 @@ On the return trip, slow down alongside the jetty until **Step onto jetty** appe
 
 Walk off the jetty, then turn right and follow the bank past the bothy door. The pale ring marks the fishing spot. When **Fish** appears, select it or press **E**. Drag or use **← / →** to aim. Hold **Space** or **Hold to cast** to charge, then release to cast. Once the float lands, hold **Space** or **Hold to reel** to retrieve it. Release to pause.
 
-Brown trout move, feed and rest across the whole loch. A fish has to find and reach the bait before it can take it. Nearby fish may pass too far away, stay in cover, feed elsewhere or turn away during an approach. A quiet cast can sit indefinitely. Try a different depth or spot if the water is quiet. When the float dips and the bite prompt appears, press **Space** or **Set hook** within two seconds. Release when the trout pulls and hold to reel when it rests. Keep reeling once it tires to lift it out of the water. You can cast again after either outcome.
+Brown trout move, feed and rest across the whole loch. A fish has to find and reach the bait before it can take it. Nearby fish may pass too far away, stay in cover, feed elsewhere or turn away during an approach. A quiet cast can sit indefinitely. Try a different depth or spot if the water is quiet. When the float dips and the bite prompt appears, press **Space** or **Set hook** within two seconds. Release when the fish pulls and hold to reel when it rests. Keep reeling once it tires to lift it out of the water.
 
 Select **Cutaway** or press **U** while walking, rowing, or anchored. The side-on view keeps the fisherman and lakebed in frame. The depth trace marks the spot below the hull or the nearby shelf being measured from shore. Watch the trout and bed as you row, then slow down and drop anchor at the spot you choose. Drag sideways to change the viewing angle. Scroll or pinch to zoom.
 
-When the float lands, the cutaway follows the bait or hooked trout. The scale starts at **0 m** at the wave surface. Retrieving the line, landing or losing a fish, and stowing the rod all return to the local survey. Toggle **Cutaway** again to restore the surface camera.
+Once a rig enters the water, the cutaway follows the bait or hooked fish. The scale starts at **0 m** at the wave surface. Retrieving the line, landing or losing a fish, and stowing the rod all return to the local survey. Toggle **Cutaway** again to restore the surface camera.
+
+To fish for **Arctic char**, row straight out from the jetty and open **Cutaway** as the depth reaches roughly **25–30 m**. Look for dark-backed fish with warm-coloured fins travelling below the trout. Drop anchor, select **Fish**, and choose **Bottom** under **Rig**. Aim into open water and select **Lower bait** or press **Space**. The weight lowers the bait to roughly **3 m above the bed**. Use **− / +** or **[ / ]** to raise or lower it by 1 m, then leave it still for a nearby char to investigate. When the rod tip dips, press **Space** or **Set hook**, then reel between runs to bring the fish up from the depth where it bit.
 
 **Reedbank** is on the shelf beside the bothy. Make a short cast from the bank marker to land near the cattails and lily pads. From the jetty, row out past the end of the deck, turn left to follow the bank toward the bothy, then anchor outside the reeds and cast back toward them.
 
-The float rig starts each cast with the bait **0.34 m** below the surface. Once the float lands, select **− / +** or press **[ / ]** to raise or lower the bait by 0.25 m. The readout shows the bait's current depth. The rig stops above the lakebed in shallow water. A depth change interrupts an approaching trout, so give the bait time to settle again. The controls appear in both fishing views and hide while reeling, during bites and during fights.
+To watch perch before casting, open **Cutaway** at the bank marker and walk a little farther along the bank toward the cattails, or stop in the dinghy beside the shelf. Two shoals of smaller perch circle the reeds and rocks. Three larger perch travel alone between feeding patches along the shelf. Nearby oars, the anchor, footsteps close to the water and the splash of a cast can scatter the shoals. For perch, make a short cast near cover, lower the bait to around **0.84–1.09 m**, and let it sit still while the fish regroup. A perch may inspect the worm and swim away.
 
-The landing summary shows the trout's length, weight, location and catch time. Select **Release trout** or press **R** to return it to the loch. The catch stays in the log, and you can cast again once the trout swims away. Select **Catch log** to review your catches, newest first. Catches are saved in your browser and available after a reload at the same address.
+Reed beds continue along the shore past Reedbank, and two more stretches wrap around the far end of the loch. Find them in **Overview**, then take the dinghy and open **Cutaway** to look for shoals just beyond the reeds. Anchor far enough offshore for a short cast back toward the cover.
+
+The float rig starts each cast with the bait **0.34 m** below the surface. Once the float lands, select **− / +** or press **[ / ]** to raise or lower the bait by 0.25 m. The readout shows the bait's current depth. The rig stops above the lakebed in shallow water. A depth change interrupts an approach, so give the bait time to settle again. The controls appear in both fishing views and hide while reeling, during bites and during fights.
+
+The landing summary shows the fish's species, length, weight, location and catch time. Select the release button or press **R** to return the fish to the loch. You can fish again once it swims away. Select **Catch log** to review your catches, newest first. Catches are saved in your browser and available after a reload at the same address.
 
 Select **Leave** or press **E** or **Esc** to return to walking or the anchored dinghy. Jetty and Overview also pack away the rod.
 
 ## Developer fish view
 
-Open [Stillwater with Fish debug](http://127.0.0.1:8011/?fishDebug=1) and expand **Fish debug**. **Positions** marks the resident trout, and **Movement and goals** shows headings and current destinations. Use Overview to see activity across the loch. **Behaviour and bait** shows the current state, depth, feeding drive, alertness and recent bait decisions. Enter a **Trout ID** to follow one individual or leave the field blank to inspect the trout at the bait or nearest the player. Use `&fishSeed=95` to start a reproducible alternate population. Reloading restarts the seeded population, and restarting at the jetty preserves the current fish.
+Open [Stillwater with Fish debug](http://127.0.0.1:8011/?fishDebug=1) and expand **Fish debug**. Use **Population** to view trout, Arctic char, all perch, solitary perch, a reeded stretch, or a particular shoal. **Positions** marks the fish. **Movement and goals** shows headings, shoal links and resident routes.
+
+Enter a valid **Fish ID** in the chosen population and the camera follows that fish underwater. Drag to orbit and scroll or pinch to zoom. Clear the ID, select **Stop following**, or press **U** to return to your previous view. Turn on **Behaviour and bait** to see the fish's current state, recent decisions and, for char, the simulated water profile. Leave the ID blank for automatic inspection of a fish at the line or near the player. Use `&fishSeed=95` for a reproducible alternate population. Reloading restarts the seeded population, and restarting at the jetty preserves the current fish.
 
 ## Checks before and after a change
 
 See the [v0.6.6 verification report](docs/V0.6.6-VERIFICATION.md) for the combined regression and the desktop and tablet simulator measurements.
 
-1. Run `node tests/scene.mjs` (or `npm test`) from the project root. This checks the loch clock and lighting, scene generation, the walking route, dinghy boarding and disembarking, and bank and boat catch-and-release.
+1. Run `node tests/fish.mjs`, `node tests/angler.mjs`, `node tests/headlands.mjs`, `node tests/landing.mjs`, `node tests/loch.mjs` and `node tests/scene.mjs` from the project root. This checks the loch clock and lighting, scene generation, the walking route, dinghy boarding and disembarking, and bank and boat catch-and-release.
 2. Open the local URL. Confirm the loading message clears, the loch and water render, the boat rocks at the jetty, and the FPS/draw counter updates.
 3. From the starting view, walk forward along the centre of the jetty until both feet are on the bank. Turn right toward the bothy, approach its door, then walk back onto the jetty. Check the deck edge, the wall and the follow camera on the turn. Toggle Overview at the bothy and check it returns to the same position. Try Jetty, orbit, zoom, lighting and quality. Check the browser console for errors. After changing touch input, also try the touch arrows and pinch on a touch device.
 4. Enter fishing at the bank ring. Aim, charge a cast, and confirm the float arcs out, splashes down and waits. Reel partway, pause briefly, then retrieve until the cast control returns. Try a second cast with a shorter charge.
@@ -79,6 +89,12 @@ See the [v0.6.6 verification report](docs/V0.6.6-VERIFICATION.md) for the combin
 16. Open **Cutaway** from the jetty. Walk towards the bank and check that the view tracks the fisherman and marks the local or nearby bed. Board the dinghy and toggle the view while rowing. Check that steering stays active, the depth trace follows the hull, and nearby trout are visible with the rod stowed. Slow to anchor, cast and verify the scale moves to the bait. Retrieve or land a fish and verify the local survey returns. Try drag, scroll and pinch at both shallow and deep sites, and check Overview and Jetty.
 17. Make a short cast from the bothy marker. In Cutaway, check that the reeds and lily pads meet the waterline and the submerged plants and rocks sit on the shelf. Raise and lower the bait with the buttons and bracket keys and compare the moving leader and readout. Lower it to the bed limit in rain, then retrieve it over the rising shelf. Interrupt an approaching trout by changing depth, wait for it to return, and complete the catch. Repeat the depth change from the anchored dinghy with touch controls.
 18. Enable Fish debug and compare positions and movement in Overview with the rod stowed. Track an ID through a camera change and a Jetty reset. Watch a cast held away from fish, then find an investigating trout and follow its decision, hook and release by ID. See whether a short retrieve changes the fish's decision.
+19. Open Cutaway with the rod stowed at Reedbank. Watch both perch shoals circle their cover and dip towards the bed. Row near them or drop anchor and look for fish darting away in different directions. Wait at anchor and check that the same shoals swim back. Make a short cast beside the cover and check for a local reaction when the float lands. Retrieve or stow the rod to return to the survey.
+20. Leave a short Reedbank cast at the default depth, then lower the bait to about 1 m and let it settle. Hook a perch, check that its striped body follows the line in the cutaway, and release it after landing. Confirm one European perch catch with matching measurements in the log after reloading. Repeat from the dinghy and check the logged coordinates.
+21. In Fish debug, switch from trout to all perch and enable **Movement and goals** and **Behaviour and bait**. Drop anchor near Reedbank and watch the counts change as the shoals scatter and regroup. Select **Solitary perch** and follow an ID through multiple feeding waypoints. Compare the overlays in Overview and Cutaway.
+22. In Overview, check the reeds and perch marks along the Reedbank shore and both northern shores. Select each shore in Fish debug. In Cutaway from an anchored dinghy, check that the reeds root on the shelf and a nearby shoal reacts to the anchor and can reach settled bait.
+23. In Cutaway, row out from the jetty and scout the shelf at 25–30 m. Open Fish debug, select Arctic char, enter a Fish ID and watch it swim or rise to feed. Try trout and perch IDs, then clear the ID, visit Overview and return to the jetty. Check that the local survey and normal input return when tracking ends.
+24. At anchor over the deep shelf, select **Bottom** and watch the weight descend in Cutaway. Trim the bait depth by a metre and wait for a char to reach it. Check the rod tip and two-second hook prompt. Reel during rests, watch the fish rise, then release it and check for one char record with matching measurements and loch coordinates. Check catch-log persistence after reload and repeat the rig selection and depth controls with touch.
 
 ## Continue in Codex
 
@@ -90,7 +106,11 @@ Start with [AGENTS.md](AGENTS.md) and the [handoff](CODEX-HANDOFF.md). The [curr
 - `src/weather.js`: seeded weather schedule, transitions and manual override.
 - `src/wildlife.js` and `src/wildlife-flight.js`: local wildlife activity, flight meshes and life at the water surface.
 - `src/fish-habitat.js` and `src/trout-population.js`: connected wet habitat and resident trout movement, feeding and bait decisions.
-- `src/trout-view.js` and `src/fish-debug.js`: cutaway fish rendering and developer inspection.
+- `src/perch-population.js` and `src/fishing-population.js`: local perch shoals and bait decisions, with one bait shared between perch and trout.
+- `src/perch-shores.js`: the three Overview shoreline traces, with reeds and resident perch placed from the terrain samples.
+- `src/char-population.js`: deep-water char circuits, the simulated water profile and feeding movements.
+- `src/fish-follow-view.js`: the underwater camera used when Fish debug follows an individual.
+- `src/resident-fish-view.js` and `src/fish-debug.js`: cutaway fish rendering and developer inspection of resident fish and shoals.
 - `src/rain.js`: batched near-camera rain streaks.
 - `src/audio.js`: opt-in Web Audio soundscape for wind, water, rain and birds.
 - `src/gameplay-audio.js`: reusable footfall, oar, cast and splash sounds routed through the same mixer.
@@ -100,9 +120,11 @@ Start with [AGENTS.md](AGENTS.md) and the [handoff](CODEX-HANDOFF.md). The [curr
 - `src/dinghy.js`: rowing, steering, buoyancy, hull clearance, anchoring, boarding and disembarking.
 - `src/dinghy-wake.js`: fading wake strips that follow the drawn water surface.
 - `src/fishing.js` and `src/fishing-controls.js`: bank and boat casting, the float and line, the trout encounter, and fishing input and HUD.
-- `src/trout.js`: procedural brown trout model and tail animation.
+- [Blender fish](art/blender/README.md#fish) share the same meshes in Cutaway, Fish debug and catch-and-release. `src/fish-assets.js` loads the library. `src/trout.js` supplies the procedural trout fallback.
 - `src/catch-log.js` and `src/catch-storage.js`: catch summary, catch log and IndexedDB storage.
 - `src/terrain.js`: deterministic terrain, lakebed and sampling of the rendered ground.
 - `src/water.js`: stylised water shader, wave sampling and rain impact rings.
-- `src/props.js`: instanced vegetation and procedural props, boat and character.
+- [Blender landing and headland assets](art/blender/README.md) include Blender source, GLB export instructions and the `node tests/landing.mjs` check. Use `?simpleLanding` to compare the original landing.
+- [Fisherman and dinghy](art/blender/README.md#fisherman-and-dinghy) use `assets/models/angler.glb` with the pose code in `src/angler.js`.
+- `src/props.js` supplies the gameplay pivots, vegetation and fallback character and boat.
 - `tests/scene.mjs`: scene-generation, walking-route and fishing smoke test.

@@ -176,8 +176,15 @@ export function createDinghy(world, water, groundHeight, onCue) {
    const effort = clamp(throttle - steer * side, -1, 1);
    const sweep = Math.sin(stroke) * effort;
    const pull = Math.cos(stroke) * effort;
-   oar.rotation.y = lerp(oar.rotation.y, side * (deployed ? -.12 + .57 * sweep : 1.48), blend);
-   oar.rotation.x = lerp(oar.rotation.x, side * (deployed ? -.08 + .19 * pull : -.04), blend);
+   // Stow the long blades toward the bow. The grip stays inside the stern.
+   const rest = world.hasAngler ? -1.58 : 1.48;
+   if (world.hasAngler) {
+    oar.position.z = lerp(oar.position.z,side*(deployed ? .72 : .48),blend);
+    oar.position.y = lerp(oar.position.y,deployed ? .437 : .339,blend);
+   }
+   oar.rotation.y = lerp(oar.rotation.y, side * (deployed ? -.12 + .57 * sweep : rest), blend);
+   const dip = world.hasAngler ? .24 + .23*pull : -.08 + .19*pull;
+   oar.rotation.x = lerp(oar.rotation.x, side * (deployed ? dip : -.04), blend);
    if (state === 'aboard' && !fishing) arms[1 - i].rotation.x = lerp(arms[1 - i].rotation.x, deployed ? -.63 - .26 * sweep : -.33, blend);
    const dipping = deployed && pull > .42;
    if (onCue && dipping && !oarDipping[i]) {

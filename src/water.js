@@ -10,6 +10,10 @@ export function createWater(scene){
   sun: { value: new T.Vector3(-.45, .5, .3).normalize() }, sunColor: { value: new T.Color('#fff0c8') },
   sunStrength: { value: 1 }, ambientLight: { value: 1 },
   precipitation: { value: 0 }, fineRainRipples: { value: true },
+  bedMap: {value:null}, bedSize: {value:new T.Vector2()},
+  reflectionMap: {value:null}, reflectionMatrix: {value:new T.Matrix4()},
+  reflectScene: {value:false},
+  sunProjection: {value:new T.Matrix4()}, sunDepth: {value:null}, shadeStrength: {value:0},
   cutaway: { value: false },
   cutDirection: { value: new T.Vector3() }, cutBoundary: { value: 0 },
  };
@@ -37,9 +41,29 @@ export function createWater(scene){
  }`,
  fragmentShader:`
  #include <fog_pars_fragment>
+ #include <packing>
+ uniform sampler2D sunDepth;
+ uniform mat4 sunProjection;
+ uniform float shadeStrength;
+ float sunShade(vec3 surface){
+  if (shadeStrength <= 0.) return 0.;
+  vec3 q = (sunProjection * vec4(surface,1.)).xyz;
+  float edge = max(abs(q.x-.5),abs(q.y-.5));
+  if (edge >= .5 || q.z <= 0. || q.z >= 1.) return 0.;
+  float sum = 0.;
+  vec2 texel = 1./vec2(textureSize(sunDepth,0));
+  for(int i=-1;i<=1;i++) for(int j=-1;j<=1;j++){
+   float z = unpackRGBAToDepth(texture2D(sunDepth,q.xy+vec2(i,j)*texel));
+   sum += step(z+.00024,q.z);
+  }
+  return shadeStrength * (1.-smoothstep(.41,.5,edge))*sum/9.;
+ }
  #include <clipping_planes_pars_fragment>
- uniform float time, sunStrength, ambientLight, precipitation, cutBoundary;
- uniform bool fineRainRipples, cutaway;
+ uniform float time, wind, sunStrength, ambientLight, precipitation, cutBoundary;
+ uniform bool fineRainRipples, cutaway, reflectScene;
+ uniform sampler2D bedMap, reflectionMap;
+ uniform vec2 bedSize;
+ uniform mat4 reflectionMatrix;
  uniform vec3 sky, sun, sunColor, cutDirection;
  varying vec3 world, vNormal;
  vec2 rainHash(vec2 p){
@@ -61,23 +85,63 @@ export function createWater(scene){
   float dropOpacity = smoothstep(0., .19, precipitation - drop.y * .85);
   return ring * life * dropOpacity;
  }
+ // Match the two triangles sampled by groundHeight, even at the graded bank.
+ float bedHeight(vec2 p){
+  vec2 grid = (p / bedSize + .5) * vec2(textureSize(bedMap,0) - 1);
+  ivec2 cell = ivec2(floor(grid));
+  vec2 f = fract(grid);
+  float b = texelFetch(bedMap, cell + ivec2(1,0),0).r;
+  float c = texelFetch(bedMap, cell + ivec2(0,1),0).r;
+  if (f.x+f.y <= 1.) return texelFetch(bedMap,cell,0).r*(1.-f.x-f.y)+b*f.x+c*f.y;
+  return texelFetch(bedMap,cell+ivec2(1),0).r*(f.x+f.y-1.)+b*(1.-f.y)+c*(1.-f.x);
+ }
  vec3 surfaceColor(){
   vec2 p = world.xz;
-  float angle = atan(p.y / 520., p.x / 240.);
-  float radius = length(p / vec2(240., 520.));
-  float shore = radius - (1. + .075 * sin(angle * 5.) + .06 * cos(angle * 3.) + .025 * sin(angle * 11.));
-  float island = length((p - vec2(38., -120.)) / vec2(53., 78.));
-  float depth = max(0., min(-shore * 40., (island - .72) * 19.));
-  float ripple = sin(p.x * .82 + p.y * .41 + time * 1.2) * sin(p.x * .27 - p.y * .67 - time * .9);
-  vec3 normal = normalize(vNormal + vec3(.024 * ripple, 0., .018 * cos(p.x * .41 - p.y * .58 + time)));
-  vec3 view = normalize(cameraPosition - world);
-  float fresnel = pow(1. - max(dot(normal, view), 0.), 3.);
-  vec3 color = mix(vec3(.22, .48, .43), vec3(.035, .19, .21), smoothstep(0., 12., depth));
-  color = mix(color * ambientLight, sky, fresnel * (cutaway ? .34 : .76));
-  float shine = pow(max(dot(reflect(-sun, normal), view), 0.), 80.);
-  color += sunColor * shine * sunStrength * .19 + ripple * .014 * ambientLight;
-  float border = exp(-depth * 2.) * (.5 + .5 * sin(p.x * .49 + p.y * .61 + time * .7));
-  color = mix(color, vec3(.52, .65, .53) * ambientLight, border * .16);
+  float depth = max(0.,world.y-bedHeight(p));
+  float pixel = max(length(dFdx(p)),length(dFdy(p)));
+  float detail = 1.-smoothstep(.09,.7,pixel);
+  float swell = sin(p.x*.82+p.y*.41+time*1.2)*sin(p.x*.27-p.y*.67-time*.9);
+  vec2 wave = vec2(sin(dot(p,vec2(3.1,1.7))+time*1.52+swell),
+                   cos(dot(p,vec2(-1.6,4.8))-time*1.31+swell));
+  wave += .54*sin(p.yx*vec2(9.2,7.1)+wave.yx*2.+time*1.65);
+  float crest = sin(dot(p,vec2(6.2,1.7))+wave.x+time*1.7);
+  float micro = (1.-smoothstep(.025,.21,pixel))*crest;
+  wave += vec2(.82,-.5)*micro;
+  vec2 slope = vNormal.xz + (.012+.018*wind) * detail * (wave + swell*.58);
+  vec3 normal = normalize(vec3(slope.x,1.,slope.y));
+  vec3 view = normalize(cameraPosition-world);
+  float fresnel = pow(1.-clamp(dot(normal,view),0.,1.),3.);
+  vec3 shoal = mix(vec3(.26,.31,.17),vec3(.036,.18,.156),smoothstep(0.,1.65,depth));
+  vec3 color = mix(shoal,vec3(.009,.057,.085),smoothstep(1.,10.,depth));
+  color *= ambientLight * (1.+detail*(.07*wave.x+.055*swell));
+  vec3 reflected = sky * vec3(.48,.67,.78);
+  if (reflectScene){
+   vec4 projected = reflectionMatrix * vec4(world.x,${waterLevel},world.z,1.);
+   vec2 uv = .5 + .5*projected.xy/projected.w;
+   vec2 shake = slope * vec2(.12,.36);
+   vec3 mirror = texture2D(reflectionMap,clamp(uv+shake,.002,.998)).rgb;
+   float edge = min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y));
+   reflected = mix(reflected,mirror*vec3(.56,.74,.85),smoothstep(.0,.055,edge));
+  }
+  float strength = (.26+.54*fresnel)*smoothstep(0.,.45,depth);
+  color = mix(color,reflected,cutaway ? .31*strength : strength);
+  float shine = pow(max(dot(reflect(-sun,normal),view),0.),360.);
+  color += sunColor * shine * sunStrength * .38;
+  color += vec3(.027,.034,.031)*ambientLight*pow(max(0.,micro),5.)*(.55+.28*wave.y)*smoothstep(.06,.75,depth);
+  // Sand and scattered pebbles fade beneath the ripples at wading depth.
+  if (depth < 1.7 && detail > 0.) {
+   vec2 edge = p + slope * depth * 1.5;
+   vec2 gravel = edge * 3.6 + .16*wave;
+   vec2 seed = rainHash(floor(gravel));
+   vec2 offset = fract(gravel) - .3 - .4*seed;
+   float stone = 1.-smoothstep(.08,.23,length(offset*vec2(.87,1.32)));
+   float sand = rainHash(floor(edge*26.)).x;
+   vec3 bed = mix(vec3(.29,.23,.135),vec3(.115,.116,.081),stone*seed.x);
+   bed *= .87+.26*sand;
+   color = mix(color,bed*ambientLight,(1.-smoothstep(0.,1.7,depth))*detail*.57);
+   float wash = 1.-smoothstep(.005,.065+.036*swell+.033*seed.y,depth);
+   color += vec3(.16,.19,.15)*ambientLight*wash*detail*(.58+.37*wave.y);
+  }
   if (precipitation > 0.){
    float footprint = max(length(dFdx(p)), length(dFdy(p)));
    float fade = (1. - smoothstep(.038, .19, footprint)) *
@@ -89,7 +153,7 @@ export function createWater(scene){
     color += mix(vec3(.032, .057, .076), vec3(.21, .24, .25), ambientLight) * rings * fade * .51;
    }
   }
-  return color;
+  return color * (1.-.46*sunShade(world));
  }
  vec3 undersideColor(){
   vec3 view = normalize(world - cameraPosition);

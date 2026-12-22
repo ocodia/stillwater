@@ -2,11 +2,25 @@ import * as T from '../assets/vendor/three.module.js';
 export { random } from './random.js';
 const s=Math.sin,c=Math.cos;
 export function shore(x,z){let angle=Math.atan2(z/520,x/240),r=Math.hypot(x/240,z/520);return r-(1+.075*s(angle*5)+.06*c(angle*3)+.025*s(angle*11))}
+// Preserve the inner shore and shelf. Broad folds are broken by tilted
+// outcrops on the uplands, with a second, higher crest behind them.
+function upland(x,z,d) {
+ const {smoothstep} = T.MathUtils;
+ const edge = Math.hypot(x/950,z/1080);
+ const ridge = .5 + .29*s(.014*x+.009*z) + .21*c(.019*z-.005*x);
+ const crags = 1-Math.abs(s(.032*x+.018*z+.7*s(.024*z)));
+ const shoulder = smoothstep(edge,.38,.72)*(21+ridge*64);
+ const fold = Math.abs(s(.005*x+.009*z+.38*c(.012*x)));
+ const crest = smoothstep(edge,.65,.96)*(52+85*ridge+66*(1-fold)+22*crags);
+ const stone = (9*crags+2*s(.125*x-.07*z)+3*c(.046*z+.062*x))*smoothstep(d,.08,.52);
+ return smoothstep(d,.09,.55)*(shoulder+crest+stone);
+}
+
 export function height(x,z){
  let d=shore(x,z);let island=(1-Math.hypot((x-38)/53,(z+120)/78))*19;
  if(d<0){return Math.max(-5+island,-1+Math.max(-34,d*43)+1.1*s(x*.036)*c(z*.027))}
  let rise=1-Math.exp(-d*3.3);let hills=44+24*s(x*.011+z*.005)+18*c(z*.012-x*.005)+31*s(x*.004-z*.003)**2;
- return d*6+rise*hills+Math.min(1,d*15)*(3*s(x*.052)*c(z*.047)+4*s(x*.021+z*.027));
+ return upland(x,z,d)+d*6+rise*hills+Math.min(1,d*15)*(3*s(x*.052)*c(z*.047)+4*s(x*.021+z*.027));
 }
 export const jettyZ = 45;
 
@@ -31,7 +45,15 @@ function shadeLakebed(material, water) {
     uniform float lochTime, lochSun;
    `)
    .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-    if (lochGround.y < 0.) {
+    if (lochGround.y >= 0.) {
+     vec2 bank = lochGround.xz;
+     float fleck = sin(dot(bank,vec2(2.4,.9)))*cos(dot(bank,vec2(.86,-2.7)));
+     float grain = sin(bank.x*13.1+fleck)*sin(bank.y*11.3+fleck);
+     float nearby = 1.-smoothstep(14.,80.,length(cameraPosition-lochGround));
+     float wet = 1.-smoothstep(.045,.36+.09*fleck,lochGround.y);
+     diffuseColor.rgb *= 1.+nearby*(.065*fleck+.046*grain);
+     diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.14,.115,.076),wet*.82);
+    } else {
      vec2 bed = lochGround.xz;
      float fade = 1. - smoothstep(.055, .26, max(length(dFdx(bed)), length(dFdy(bed))));
      float silt = sin(dot(bed, vec2(2.9, 1.7))) * sin(dot(bed, vec2(-2.1, 3.4)));
@@ -50,8 +72,9 @@ function shadeLakebed(material, water) {
 export function createTerrain(scene, water){
  const width = 2000, depth = 2200, columns = 220, rows = 242;
  const geo=new T.PlaneGeometry(width,depth,columns,rows);geo.rotateX(-Math.PI/2);
- const p=geo.attributes.position,colors=[], grass=new T.Color('#849862'),dark=new T.Color('#536b50'),sand=new T.Color('#b3a38a'),rock=new T.Color('#9d9c8b');
+ const p=geo.attributes.position,colors=[], grass=new T.Color('#a6a95f'),dark=new T.Color('#4d704c'),sand=new T.Color('#b3a38a'),rock=new T.Color('#847f77');
  const shelf = new T.Color('#8c9270'), bed = new T.Color('#385d56');
+ const heather = new T.Color('#9a6382'), summit = new T.Color('#657181');
  const color = new T.Color();
  for (let i = 0; i < p.count; i++) {
   const x = p.getX(i), z = p.getZ(i), h = gradeBank(x, z, height(x, z));
@@ -62,14 +85,27 @@ export function createTerrain(scene, water){
   } else {
    color.copy(grass).lerp(dark,.3+.24*s(x*.031)*c(z*.026));
    if (h < 3) color.lerp(sand,1-h/3);
-   if (h > 70) color.lerp(rock,Math.min(.5,(h-70)/65));
+   const patches = .5+.29*s(x*.049+z*.021)+.21*c(z*.08-x*.012)+.13*s(z*.19+x*.14);
+   const slope = Math.hypot(height(x+4,z)-height(x-4,z),height(x,z+4)-height(x,z-4))/8;
+   const {smoothstep} = T.MathUtils;
+   color.lerp(heather,smoothstep(h,7,25)*smoothstep(patches,.58,.94)*.82);
+   color.lerp(rock,smoothstep(slope,.48,1.14)*smoothstep(h,8,28));
+   color.lerp(summit,smoothstep(h,115,240)*.75);
+   color.multiplyScalar(.79+.32*patches);
   }
   colors.push(color.r, color.g, color.b);
  }
  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));geo.computeVertexNormals();
- const material = new T.MeshStandardMaterial({vertexColors:true,roughness:1,flatShading:true});
- if (water) shadeLakebed(material, water);
- const mesh=new T.Mesh(geo,material);mesh.receiveShadow=true;scene.add(mesh);
+ const material = new T.MeshStandardMaterial({vertexColors:true,roughness:1,flatShading:false});
+ if (water) {
+  shadeLakebed(material, water);
+  const heights = Float32Array.from({length:p.count}, (_,i) => p.getY(i));
+  const map = new T.DataTexture(heights, columns+1, rows+1, T.RedFormat, T.FloatType);
+  map.needsUpdate = true;
+  water.uniforms.bedMap.value = map;
+  water.uniforms.bedSize.value.set(width,depth);
+ }
+ const mesh=new T.Mesh(geo,material);mesh.name="Loch terrain";mesh.receiveShadow=true;scene.add(mesh);
 
  // Interpolate the same triangle the renderer draws within each grid cell.
  return function groundHeight(x, z) {

@@ -7,8 +7,7 @@ const step = .125;
 const biteReach = .21;
 const stockSize = 440;
 
-export function createTroutPopulation(groundHeight, water, { seed = 1729, count = stockSize } = {}) {
- const habitat = createFishHabitat(groundHeight, water);
+export function createTroutPopulation(groundHeight, water, { seed = 1729, count = stockSize, habitat = createFishHabitat(groundHeight, water) } = {}) {
  const rng = random(seed);
  const fish = [];
  const disturbances = [];
@@ -39,7 +38,7 @@ export function createTroutPopulation(groundHeight, water, { seed = 1729, count 
    const preferredDepth = preferShelf ? .38 + rng() * 2.6 : 2.8 + rng() * 10;
    const position = firstPosition(cell, preferredDepth);
    fish.push({
-    id: fish.length + 1, lengthCm, weightKg: Math.round(86 * (lengthCm / 42) ** 3) / 100,
+    id: fish.length + 1, species: 'brown-trout', lengthCm, weightKg: Math.round(86 * (lengthCm / 42) ** 3) / 100,
     position, previous: position.clone(), lastWater: position.clone(),
     yaw: rng() * Math.PI * 2, speed: 0, cell, home: cell, previousCell: null, goal: cell,
     preferredDepth, appetite: .23 + rng() * .69, caution: .17 + rng() * .57,
@@ -148,8 +147,8 @@ export function createTroutPopulation(groundHeight, water, { seed = 1729, count 
   change(trout, 'cruising', reason, 0, true);
  }
 
- function investigate(trout) {
-  const rejection = bait && !claim ? baitRejection(trout) : bait ? 'Another trout took the bait' : 'Bait withdrawn';
+ function investigate(trout, canBite) {
+  const rejection = bait && !claim && canBite() ? baitRejection(trout) : bait ? 'Another fish took the bait' : 'Bait withdrawn';
   if (rejection) {
    pass(trout, rejection);
    return;
@@ -220,7 +219,7 @@ export function createTroutPopulation(groundHeight, water, { seed = 1729, count 
   }
  }
 
- function tick() {
+ function tick(canBite) {
   time += step;
   visitor = null;
   let nearestVisitor = Infinity;
@@ -230,8 +229,8 @@ export function createTroutPopulation(groundHeight, water, { seed = 1729, count 
    if (trout.state === 'hooked' || trout.state === 'biting') continue;
    trout.appetite = Math.min(1, trout.appetite + step / 170);
    trout.stress = Math.max(trout.stress - step * .12, disturbanceAt(trout));
-   if (trout.state === 'investigating') investigate(trout);
-   else if (bait && !claim && time >= trout.nextCheck) {
+   if (trout.state === 'investigating') investigate(trout, canBite);
+   else if (bait && !claim && canBite() && time >= trout.nextCheck) {
     trout.nextCheck = time + .55 + rng() * .9;
     const rejection = baitRejection(trout);
     if (!rejection) {
@@ -251,7 +250,7 @@ export function createTroutPopulation(groundHeight, water, { seed = 1729, count 
   }
  }
 
- function update(dt, conditions) {
+ function update(dt, conditions, canBite = () => true) {
   accumulator += Math.min(dt, .25);
   const sun = conditions.sunDirection.y;
   const targetLight = .20 + .80 * smoothstep(sun, -.16, .44) * (1 - .36 * conditions.weather.cloudCover);
@@ -259,7 +258,7 @@ export function createTroutPopulation(groundHeight, water, { seed = 1729, count 
   clarity = lerp(clarity, conditions.weather.visibility, 1 - Math.exp(-dt / 5));
   while (accumulator >= step) {
    accumulator -= step;
-   tick();
+   tick(canBite);
   }
  }
 

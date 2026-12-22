@@ -1,5 +1,5 @@
 import * as T from '../assets/vendor/three.module.js';
-import { createTrout } from './trout.js';
+import { createCharModel, createPerchModel, createTroutModel } from './resident-fish-view.js';
 
 const { clamp, lerp, smoothstep } = T.MathUtils;
 const chargeTime = 1.25;
@@ -12,8 +12,11 @@ const minimumBaitDepth = .20;
 const baitDepthStep = .25;
 const baitDepthSpeed = 1.45;
 const baitClearance = .18;
+const bottomClearance = .40;
+const bottomDepthStep = 1;
+const bottomSinkSpeed = 3.8;
+const bottomReelSpeed = 4.6;
 const hookWindow = 2;
-const runDuration = 1.65;
 const restDuration = 2.25;
 const lowerTime = .95;
 const swimAwayTime = 1.1;
@@ -51,13 +54,19 @@ export function createFishing(scene, world, groundHeight, water, population, onC
  const { rod, handle } = createRod(arm);
  const rodTip = new T.Vector3(), origin = new T.Vector3(), landing = new T.Vector3();
  const splash = new T.Vector3(), hookedAt = new T.Vector3();
+ const bottomPoint = new T.Vector3();
  const releaseStart = new T.Vector3(), releasePoint = new T.Vector3();
  const releaseRotation = new T.Euler();
- const trout = createTrout(scene);
+ const trout = { ...createTroutModel(scene), species: 'Brown trout', name: 'Trout', scale: 1.6, run: 1.65, fatigue: .30, thrash: 1 };
+ const perch = { ...createPerchModel(scene), species: 'European perch', name: 'Perch', scale: 1.7, run: 1.05, fatigue: .49, thrash: .62 };
+ const char = { ...createCharModel(scene), species: 'Arctic char', name: 'Char', scale: 1.75, run: 1.5, fatigue: .29, thrash: .82 };
+ const models = { 'brown-trout': trout, 'european-perch': perch, 'arctic-char': char };
+ let encounter = trout, displayedFish = null;
  const fishingCentre = new T.Vector3();
  const facing = new T.Quaternion(), up = new T.Vector3(0, 1, 0);
  const releaseDirection = new T.Vector3();
- let fromBoat = false, castBlocked = false;
+ let fromBoat = false, castBlocked = false, rig = 'float';
+ let bottomFloor = 0, bottomTarget = 0;
 
  function openWater(x, z, depth = .5) {
   const { deck } = world;
@@ -99,6 +108,7 @@ export function createFishing(scene, world, groundHeight, water, population, onC
  linePoints.setUsage(T.DynamicDrawUsage);
  lineMesh.setAttribute('position', linePoints);
  const line = new T.Line(lineMesh, new T.LineBasicMaterial({ color: '#354f50', transparent: true, opacity: .78 }));
+ line.name = 'Fishing line';
  line.frustumCulled = false;
  scene.add(line);
 
@@ -108,13 +118,19 @@ export function createFishing(scene, world, groundHeight, water, population, onC
   new T.Vector3(0, .07, 0), new T.Vector3(-.045, .02, 0),
   new T.Vector3(-.012, -.045, 0), new T.Vector3(.062, -.044, .018),
  ]);
- const hookBait = new T.Mesh(new T.TubeGeometry(worm, 8, .019, 5), new T.MeshBasicMaterial({ color: '#e6af87' }));
+ const hookBait = new T.Mesh(new T.TubeGeometry(worm, 8, .019, 5), new T.MeshBasicMaterial({ color: '#e6af87', transparent: true }));
  const leader = new T.Line(
   new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3(0, 1, 0)]),
   new T.LineBasicMaterial({ color: '#a3b4a9', transparent: true, opacity: .65 }),
  );
  bait.add(hookBait, leader);
  scene.add(bait);
+ const sinker = new T.Mesh(new T.SphereGeometry(.13, 10, 6),
+  new T.MeshStandardMaterial({ color: '#8c8066', roughness: .78, transparent: true }));
+ sinker.name = 'Bottom sinker';
+ sinker.scale.y = 1.45;
+ sinker.renderOrder = 5;
+ scene.add(sinker);
 
  const ripple = new T.Mesh(
   new T.RingGeometry(.88, 1, 32).rotateX(-Math.PI / 2),
@@ -133,6 +149,22 @@ export function createFishing(scene, world, groundHeight, water, population, onC
  function changeState(next) {
   state = next;
   age = 0;
+ }
+
+ function readyForRig() {
+  return state === 'ready' || state === 'released' || state === 'escaped';
+ }
+
+ function canChooseRig() {
+  return fromBoat && dinghy.anchored && readyForRig();
+ }
+
+ function setRig(next) {
+  if (!canChooseRig() || (next !== 'float' && next !== 'bottom')) return false;
+  rig = next;
+  line.visible = float.visible = rig === 'float' && state === 'ready';
+  castBlocked = false;
+  return true;
  }
 
  function canFish() {
@@ -156,7 +188,12 @@ export function createFishing(scene, world, groundHeight, water, population, onC
      break;
     }
    }
-  } else fisherman.rotation.y = -Math.PI / 2;
+  } else {
+   // Plant both feet when casting before the last walking stride has settled.
+   for (const leg of world.legs) leg.rotation.x = 0;
+   arms[0].rotation.x = 0;
+   fisherman.rotation.y = -Math.PI / 2;
+  }
   marker.visible = false;
   handle.rotation.x = 0;
   rod.rotation.z = 0;
@@ -173,10 +210,12 @@ export function createFishing(scene, world, groundHeight, water, population, onC
   } else if (population.claim) population.recover(population.claim, 'Bait withdrawn');
   if (state !== 'walking') arm.rotation.x = 0;
   fromBoat = false;
+  rig = 'float';
   castBlocked = false;
   marker.visible = true;
-  rod.visible = float.visible = line.visible = ripple.visible = bait.visible = false;
-  trout.model.visible = false;
+  rod.visible = float.visible = line.visible = ripple.visible = bait.visible = sinker.visible = false;
+  encounter.model.visible = false;
+  displayedFish = null;
   rippleAge = Infinity;
   reeling = false;
   escapeReason = '';
@@ -184,15 +223,22 @@ export function createFishing(scene, world, groundHeight, water, population, onC
  }
 
  function isPulling() {
-  return stamina > 0 && age % (runDuration + restDuration) < runDuration;
+  return stamina > 0 && age % (encounter.run + restDuration) < encounter.run;
  }
 
  function canAdjustBait() {
-  return bait.visible && !reeling && (state === 'floating' || state === 'investigating');
+  return bait.visible && !reeling && waitingForFish();
  }
 
  function adjustBaitDepth(direction) {
   if (!canAdjustBait() || !direction) return false;
+  if (rig === 'bottom') {
+   const next = clamp(bottomTarget - Math.sign(direction) * bottomDepthStep, bottomFloor, bottomCeiling());
+   if (Math.abs(next - bottomTarget) < .001) return false;
+   bottomTarget = next;
+   loseBait();
+   return true;
+  }
   const selected = Math.min(targetBaitDepth, baitLimit);
   const next = clamp(selected + Math.sign(direction) * baitDepthStep, minimumBaitDepth, baitLimit);
   if (next === selected) return false;
@@ -202,10 +248,11 @@ export function createFishing(scene, world, groundHeight, water, population, onC
  }
 
  function press() {
-  if (state === 'ready' || state === 'landed' || state === 'released' || state === 'escaped') {
+  if (readyForRig()) {
    castBlocked = false;
+   if (rig === 'bottom') return lowerBottomRig();
    float.visible = line.visible = true;
-   trout.model.visible = false;
+   encounter.model.visible = false;
    escapeReason = '';
    changeState('charging');
    return true;
@@ -213,9 +260,11 @@ export function createFishing(scene, world, groundHeight, water, population, onC
   if (state === 'bite') {
    const fish = population.claim;
    if (!population.hook(fish)) return false;
+   population.setBait(null);
    hookedFish = fish;
    hookedAt.copy(fish.position);
    float.position.copy(hookedAt);
+   if (rig === 'bottom') bottomPoint.copy(hookedAt);
    hookedBaitDepth = water.renderedHeight(hookedAt.x, hookedAt.z) - hookedAt.y;
    float.visible = false;
    tension = .5;
@@ -224,9 +273,9 @@ export function createFishing(scene, world, groundHeight, water, population, onC
    return true;
   }
   if (state === 'investigating') loseBait();
-  if (state === 'floating' || state === 'fighting') {
+  if (waitingForFish() || state === 'fighting') {
    reeling = true;
-   if (bait.visible) population.setBait(bait.position, true);
+   if (bait.visible) population.setBait(bait.position, true, rig);
    return true;
   }
   return false;
@@ -242,7 +291,7 @@ export function createFishing(scene, world, groundHeight, water, population, onC
 
  function releaseCatch() {
   if (state !== 'landed') return false;
-  const { model } = trout;
+  const { model } = encounter;
   releaseStart.copy(model.position);
   releaseRotation.copy(model.rotation);
   if (fromBoat) {
@@ -292,27 +341,38 @@ export function createFishing(scene, world, groundHeight, water, population, onC
   }
  }
 
+ function waitingState() {
+  return rig === 'bottom' ? 'soaking' : 'floating';
+ }
+
+ function waitingForFish() {
+  return state === waitingState() || state === 'investigating';
+ }
+
  function loseBait() {
-  population.setBait(bait.visible ? bait.position : null, true);
+  population.setBait(bait.visible ? bait.position : null, true, rig);
   if (state !== 'investigating') return;
-  trout.model.visible = false;
+  encounter.model.visible = false;
   rippleAge = Infinity;
-  changeState('floating');
+  changeState(waitingState());
  }
 
  function displayResident(fish) {
-  const { model } = trout;
-  model.position.lerpVectors(fish.previous, fish.position, population.interpolation);
-  model.rotation.set(0, fish.yaw, 0);
-  model.scale.setScalar(fish.lengthCm / 100 * 1.6);
+  encounter.model.visible = false;
+  encounter = models[fish.species];
+  displayedFish = fish;
+  const { model } = encounter;
+  model.position.lerpVectors(fish.previous, fish.position, population.interpolationFor(fish));
+  model.rotation.set(0, fish.yaw, fish.pitch ?? 0);
+  model.scale.setScalar(fish.lengthCm / 100 * encounter.scale);
   model.visible = true;
  }
 
  function finishEncounter(next, reason = '') {
   reeling = false;
   escapeReason = reason;
-  float.visible = ripple.visible = false;
-  trout.model.visible = line.visible = next === 'landed';
+  float.visible = ripple.visible = sinker.visible = false;
+  encounter.model.visible = line.visible = next === 'landed';
   population.setBait(null);
   if (next === 'escaped') {
    population.recover(hookedFish ?? population.claim, reason);
@@ -337,20 +397,70 @@ export function createFishing(scene, world, groundHeight, water, population, onC
   return remaining;
  }
 
+ function bottomCeiling() {
+  return Math.max(bottomFloor, water.renderedHeight(bottomPoint.x, bottomPoint.z) - .34);
+ }
+
+ function lowerBottomRig() {
+  castYaw = aimYaw;
+  const x = fishingCentre.x - Math.sin(castYaw) * 3.2;
+  const z = fishingCentre.z - Math.cos(castYaw) * 3.2;
+  const bed = groundHeight(x, z);
+  const surface = water.renderedHeight(x, z);
+  if (surface - bed < 1.1 || !clearWaterPath(fishingCentre.x, fishingCentre.z, x, z)) {
+   castBlocked = true;
+   changeState('ready');
+   return false;
+  }
+  bottomPoint.set(x, surface - .18, z);
+  bottomFloor = bed + bottomClearance;
+  bottomTarget = Math.min(bottomCeiling(), bed + 3);
+  encounter.model.visible = float.visible = false;
+  line.visible = true;
+  escapeReason = '';
+  changeState('lowering');
+  population.disturb(bottomPoint, .14, 7);
+  startRipple(bottomPoint, .42);
+  return true;
+ }
+
+ function retrieveBottom(dt) {
+  if (!reeling) return false;
+  const travel = bottomReelSpeed * dt;
+  const surface = water.renderedHeight(bottomPoint.x, bottomPoint.z);
+  if (bottomPoint.y < surface + .15) {
+   bottomPoint.y = Math.min(surface + .15, bottomPoint.y + travel);
+   return false;
+  }
+  const distance = bottomPoint.distanceTo(rodTip);
+  if (distance <= travel + .24) return true;
+  bottomPoint.lerp(rodTip, travel / distance);
+  return false;
+ }
+
+ function landFish() {
+  finishEncounter('landed');
+  const { id, lengthCm, weightKg } = hookedFish;
+  let location = encounter === perch ? 'Reedbank' : 'Bothy bank';
+  if (fromBoat) {
+   const east = `${Math.round(Math.abs(hookedAt.x))} m ${hookedAt.x < 0 ? 'W' : 'E'}`;
+   const south = `${Math.round(Math.abs(hookedAt.z))} m ${hookedAt.z < 0 ? 'N' : 'S'}`;
+   location = `Loch · ${east}, ${south}`;
+  }
+  onCatch({
+   species: encounter.species,
+   residentId: id,
+   location,
+   ...(fromBoat ? { position: { x: hookedAt.x, z: hookedAt.z } } : {}),
+   lengthCm,
+   weightKg,
+   landedAt: new Date().toISOString(),
+  });
+ }
+
  function updateFight(dt) {
   if (stamina === 0) {
-   if (retrieveFloat(dt) <= .25) {
-    finishEncounter('landed');
-    const { lengthCm, weightKg } = hookedFish;
-    onCatch({
-     species: 'Brown trout',
-     location: fromBoat ? `Loch · ${Math.round(Math.abs(hookedAt.x))} m ${hookedAt.x < 0 ? 'W' : 'E'}, ${Math.round(Math.abs(hookedAt.z))} m ${hookedAt.z < 0 ? 'N' : 'S'}` : 'Bothy bank',
-     ...(fromBoat ? { position: { x: hookedAt.x, z: hookedAt.z } } : {}),
-     lengthCm,
-     weightKg,
-     landedAt: new Date().toISOString(),
-    });
-   }
+   if (rig === 'bottom' ? retrieveBottom(dt) : retrieveFloat(dt) <= .25) landFish();
    return;
   }
 
@@ -362,18 +472,26 @@ export function createFishing(scene, world, groundHeight, water, population, onC
    finishEncounter('escaped', tension === 1 ? 'The line snapped.' : 'The line went slack.');
    return;
   }
-  if (reeling && !pulling) stamina = Math.max(0, stamina - .30 * dt);
+  if (reeling && !pulling) stamina = Math.max(0, stamina - encounter.fatigue * dt);
 
   const towardBank = (1 - stamina) * .62;
-  const thrash = Math.sin(age * 7) * (pulling ? .65 : .22);
+  const thrash = Math.sin(age * 7) * (pulling ? .65 : .22) * encounter.thrash;
   const x = lerp(hookedAt.x, rodTip.x, towardBank) + Math.cos(castYaw) * thrash;
   const z = lerp(hookedAt.z, rodTip.z, towardBank) - Math.sin(castYaw) * thrash;
+  if (rig === 'bottom') {
+   const surface = water.renderedHeight(x, z);
+   const bed = Math.max(groundHeight(x, z) + .18, hookedAt.y - 1.2);
+   const lift = reeling && !pulling ? 3.1 * dt : pulling && !reeling ? -.35 * dt : 0;
+   bottomPoint.set(x, clamp(bottomPoint.y + lift, Math.min(bed, surface - .18), surface - .18), z);
+   if (pulling && surface - bottomPoint.y <= .32 && rippleAge >= .52) startRipple(bottomPoint, .47);
+   return;
+  }
   float.position.set(x, water.surfaceHeight(x, z) + .06, z);
   if (pulling && rippleAge >= .52 && age >= (hookedBaitDepth - .6) * .5) startRipple(float.position, .53);
  }
 
  function updateRelease() {
-  const { model } = trout;
+  const { model } = encounter;
   const entryYaw = -Math.PI + Math.atan2(releasePoint.z - releaseStart.z, releaseStart.x - releasePoint.x);
   if (age < lowerTime) {
    const reach = smoothstep(age, 0, lowerTime);
@@ -397,9 +515,9 @@ export function createFishing(scene, world, groundHeight, water, population, onC
   const x = releasePoint.x + progress * swimX;
   const z = releasePoint.z + progress * swimZ;
   model.position.set(x, water.surfaceHeight(x, z) + .08 - dive * .55, z);
-  population.trackHooked(hookedFish, model.position);
   model.rotation.y = lerp(entryYaw, -Math.PI + Math.atan2(swimZ, -swimX), progress);
   model.rotation.z = -.08 - dive * .27;
+  population.trackHooked(hookedFish, model.position, model.rotation.y);
   if (progress === 1) {
    population.recover(hookedFish, 'Released and recovering');
    hookedFish = null;
@@ -408,8 +526,8 @@ export function createFishing(scene, world, groundHeight, water, population, onC
   }
  }
 
- function updateTrout(dt) {
-  const { model, swim } = trout;
+ function updateFishModel(dt) {
+  const { model, swim } = encounter;
   if (!model.visible) return;
   const pulling = state === 'fighting' && isPulling();
   const tired = stamina === 0;
@@ -439,17 +557,21 @@ export function createFishing(scene, world, groundHeight, water, population, onC
    return;
   }
 
-  const { x, y, z } = float.position;
-  const surface = water.renderedHeight(x, z);
-  const bed = groundHeight(x, z);
-  const rise = smoothstep(age, 0, .85 + .38 * hookedBaitDepth);
-  const breach = pulling ? Math.max(0, Math.sin(age * 7)) ** 3 * rise : 0;
-  const swimHeight = Math.max(bed + .14, surface - lerp(hookedBaitDepth, .16, rise) + breach * .50);
-  model.position.set(x, tired ? Math.max(y - .18, swimHeight) : swimHeight, z);
-  population.trackHooked(hookedFish, model.position);
+  let breach = 0;
+  if (rig === 'bottom') model.position.copy(bottomPoint);
+  else {
+   const { x, y, z } = float.position;
+   const surface = water.renderedHeight(x, z);
+   const bed = groundHeight(x, z);
+   const rise = smoothstep(age, 0, .85 + .38 * hookedBaitDepth);
+   breach = pulling ? Math.max(0, Math.sin(age * 7)) ** 3 * rise : 0;
+   const swimHeight = Math.max(bed + .14, surface - lerp(hookedBaitDepth, .16, rise) + breach * .50 * encounter.thrash);
+   model.position.set(x, tired ? Math.max(y - .18, swimHeight) : swimHeight, z);
+  }
   model.rotation.y = lerp(model.rotation.y, castYaw + (tired ? -Math.PI / 2 : Math.cos(age * 7) * .64), blend);
   model.rotation.z = lerp(model.rotation.z, tired ? .68 : breach * .38, blend);
   model.rotation.x = lerp(model.rotation.x, Math.sin(swimPhase) * .27 * effort, blend);
+  population.trackHooked(hookedFish, model.position, model.rotation.y);
  }
 
  function updateBait(dt) {
@@ -465,6 +587,66 @@ export function createFishing(scene, world, groundHeight, water, population, onC
   bait.position.set(x, surface - Math.min(baitLimit, Math.max(belowFloat, currentBaitDepth)), z);
   leader.scale.y = y - bait.position.y;
   bait.visible = true;
+ }
+
+ function presentBait() {
+  if (reeling || !bait.visible || baitMoving) {
+   if (population.claim) population.recover(population.claim, 'Bait moved before the strike');
+   loseBait();
+   return;
+  }
+  population.setBait(bait.position, false, rig);
+  if (population.claim) {
+   displayResident(population.claim);
+   changeState('bite');
+   if (rig === 'float') startRipple(float.position, .77);
+  } else if (population.visitor) {
+   displayResident(population.visitor);
+   if (state !== 'investigating') changeState('investigating');
+  } else if (state === 'investigating') {
+   encounter.model.visible = false;
+   changeState(waitingState());
+  }
+ }
+
+ function showBottomBait() {
+  bait.position.copy(bottomPoint);
+  bait.visible = bottomPoint.y < water.renderedHeight(bottomPoint.x, bottomPoint.z) - .06;
+  leader.scale.y = -.20;
+  sinker.position.copy(bottomPoint);
+  sinker.position.y -= .20;
+  sinker.visible = true;
+ }
+
+ function updateBottom(dt) {
+  if (state === 'fighting') {
+   updateFight(dt);
+   return;
+  }
+  if (state === 'bite') {
+   if (age >= hookWindow) finishEncounter('escaped', 'Missed the bite.');
+   else showBottomBait();
+   return;
+  }
+  if (state !== 'lowering' && !waitingForFish()) return;
+  if (reeling) {
+   if (retrieveBottom(dt)) {
+    reeling = line.visible = false;
+    population.setBait(null);
+    changeState('ready');
+    return;
+   }
+   bottomTarget = bottomPoint.y;
+   baitMoving = true;
+  } else {
+   const target = Math.min(bottomTarget, bottomCeiling());
+   const pausedAboveWater = bottomTarget === bottomPoint.y && bottomPoint.y >= water.renderedHeight(bottomPoint.x, bottomPoint.z);
+   if (!pausedAboveWater) bottomPoint.y += clamp(target - bottomPoint.y, -bottomSinkSpeed * dt, bottomSinkSpeed * dt);
+   baitMoving = !pausedAboveWater && Math.abs(target - bottomPoint.y) > .001;
+  }
+  showBottomBait();
+  if (state === 'lowering' && !baitMoving) changeState('soaking');
+  if (waitingForFish()) presentBait();
  }
 
  function updateFloat(dt) {
@@ -486,21 +668,7 @@ export function createFishing(scene, world, groundHeight, water, population, onC
     changeState('ready');
    } else {
     updateBait(dt);
-    population.setBait(bait.visible ? bait.position : null, reeling || baitMoving);
-    if (reeling || !bait.visible || baitMoving) {
-     if (population.claim) population.recover(population.claim, 'Bait moved before the strike');
-     loseBait();
-    } else if (population.claim) {
-     displayResident(population.claim);
-     changeState('bite');
-     startRipple(float.position, .77);
-    } else if (population.visitor) {
-     displayResident(population.visitor);
-     if (state !== 'investigating') changeState('investigating');
-    } else if (state === 'investigating') {
-     trout.model.visible = false;
-     changeState('floating');
-    }
+    presentBait();
    }
   }
   if (state === 'bite') {
@@ -536,7 +704,8 @@ export function createFishing(scene, world, groundHeight, water, population, onC
   const lowering = state === 'releasing' && age < lowerTime;
   const armAngle = throwing || lowering ? -1.08 : lerp(fighting ? -.95 : -.67, .32, charge);
   const rodRestAngle = fighting ? lerp(.33, .96, tension) : reeling || presenting ? 1 : .72;
-  const rodAngle = throwing ? 1.21 : lowering ? 1.28 : lerp(rodRestAngle, -.88, charge);
+  const twitch = rig === 'bottom' && state === 'bite' ? Math.sin(age * 23) * .12 : 0;
+  const rodAngle = throwing ? 1.21 : lowering ? 1.28 : lerp(rodRestAngle, -.88, charge) + twitch;
   const blend = 1 - Math.exp(-dt * (throwing ? 25 : 13));
   arm.rotation.x = lerp(arm.rotation.x, armAngle, blend);
   rod.rotation.x = lerp(rod.rotation.x, rodAngle - arm.rotation.x, blend);
@@ -546,12 +715,15 @@ export function createFishing(scene, world, groundHeight, water, population, onC
   rod.localToWorld(rodTip);
 
   if (state === 'swing' && age >= swingTime) startFlight();
-  bait.visible = false;
-  updateFloat(dt);
-  updateTrout(dt);
-  const lineEnd = state === 'fighting' || state === 'landed' ? trout.model.position : float.position;
+  bait.visible = sinker.visible = false;
+  const bottom = rig === 'bottom';
+  hookBait.renderOrder = leader.renderOrder = line.renderOrder = bottom ? 5 : 0;
+  if (bottom) updateBottom(dt);
+  else updateFloat(dt);
+  updateFishModel(dt);
+  const lineEnd = state === 'fighting' || state === 'landed' ? encounter.model.position : bottom ? bottomPoint : float.position;
   const restingFloat = state === 'floating' || state === 'investigating';
-  const sag = state === 'fighting' ? lerp(.65, .04, tension) : restingFloat && !reeling ? .5 : .12;
+  const sag = state === 'fighting' ? lerp(.65, .04, tension) : bottom ? .04 : restingFloat && !reeling ? .5 : .12;
   for (let i = 0; i <= segments; i++) {
    const p = i / segments;
    linePoints.setXYZ(i,
@@ -577,15 +749,20 @@ export function createFishing(scene, world, groundHeight, water, population, onC
  leave();
  return {
   get state() { return state; },
-  get residentOnLine() { return hookedFish ?? (trout.model.visible ? population.visitor : null); },
+  get residentOnLine() { return hookedFish ?? (encounter.model.visible ? displayedFish : null); },
+  get residentViewPosition() { return encounter.model.visible ? encounter.model.position : null; },
+  get species() { return encounter.species; },
+  get fishName() { return encounter.name; },
   get baitPosition() { return bait.visible ? bait.position : null; },
   get fromBoat() { return fromBoat; },
+  get rig() { return rig; },
+  get canChooseRig() { return canChooseRig(); },
   get aimYaw() { return aimYaw; },
   get castYaw() { return castYaw; },
   get underwaterSubject() {
    if (state === 'fighting') {
-    const { x, z } = trout.model.position;
-    if (water.renderedHeight(x, z) - groundHeight(x, z) >= .65) return trout.model.position;
+    const { x, z } = encounter.model.position;
+    if (water.renderedHeight(x, z) - groundHeight(x, z) >= .65) return encounter.model.position;
    }
    return bait.visible ? bait.position : null;
   },
@@ -599,12 +776,12 @@ export function createFishing(scene, world, groundHeight, water, population, onC
   get escapeReason() { return escapeReason; },
   get reeling() { return reeling; },
   get canAdjustBait() { return canAdjustBait(); },
-  get canRaiseBait() { return targetBaitDepth > minimumBaitDepth; },
-  get canLowerBait() { return targetBaitDepth < baitLimit; },
+  get canRaiseBait() { return rig === 'bottom' ? bottomTarget < bottomCeiling() - .001 : targetBaitDepth > minimumBaitDepth; },
+  get canLowerBait() { return rig === 'bottom' ? bottomTarget > bottomFloor + .001 : targetBaitDepth < baitLimit; },
   get baitDepth() {
    const { x, y, z } = bait.position;
    return water.renderedHeight(x, z) - y;
   },
-  adjustBaitDepth, canFish, enter, leave, press, release, releaseCatch, cancelPress, update,
+  setRig, adjustBaitDepth, canFish, enter, leave, press, release, releaseCatch, cancelPress, update,
  };
 }

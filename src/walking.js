@@ -32,6 +32,13 @@ export function createWalker(world, groundHeight, onCue) {
  function tryStep(x, z) {
   if (x > bothy.minX - bodyRadius && x < bothy.maxX + bodyRadius
       && z > bothy.minZ - bodyRadius && z < bothy.maxZ + bodyRadius) return false;
+  for (const obstacles of [world.landingObstacles,world.headlandObstacles]) {
+   if (!obstacles) continue;
+   for (const obstacle of obstacles) {
+    const dx = x - obstacle.x, dz = z - obstacle.z;
+    if (dx*dx + dz*dz < (obstacle.radius + bodyRadius)**2) return false;
+   }
+  }
   const onDeck = x >= deck.minX + deckEdgeMargin && x <= deck.maxX - deckEdgeMargin
    && Math.abs(z - deck.z) <= deck.width / 2 - deckEdgeMargin;
   const ground = groundHeight(x, z);

@@ -87,6 +87,7 @@ export function createUnderwaterView(scene, groundHeight, water) {
  const plane = new Plane(normal);
  const clippingPlanes = [plane];
  const surfacePoint = new Vector3(), bedPoint = new Vector3(), headPoint = new Vector3();
+ const baitPoint = new Vector3();
  const midpoint = new Vector3(), station = new Vector3(), sampledFrom = new Vector3(Infinity, 0, Infinity);
  const nearbyWater = new Vector3();
  let aspect = 1, depth = 0, scaleX = .5, scaleTop = 0, scaleBottom = 0, shoreOffset = 0;
@@ -145,14 +146,14 @@ export function createUnderwaterView(scene, groundHeight, water) {
   frame(station, angler, dt, bearing, true);
  }
 
- function update(subject, angler, dt, bearing = castYaw) {
+ function update(subject, angler, dt, bearing = castYaw, bottomRig = false) {
   if (waterDepth(subject.x, subject.z) < .65) return false;
   station.copy(subject);
   shoreOffset = 0;
-  return frame(station, angler, dt, bearing, false);
+  return frame(station, angler, dt, bearing, false, bottomRig);
  }
 
- function frame(subject, angler, dt, bearing, surveying) {
+ function frame(subject, angler, dt, bearing, surveying, bottomRig = false) {
   const { x, z } = subject;
   const bed = groundHeight(x, z);
   depth = waterDepth(x, z);
@@ -192,7 +193,15 @@ export function createUnderwaterView(scene, groundHeight, water) {
    camera.updateProjectionMatrix();
    camera.updateMatrixWorld();
    const surfaceY = surfacePoint.set(x, surface, z).project(camera).y;
-   camera.projectionMatrix.elements[9] += surfaceY - (1 - 2 * lerp(waterline, .45, close));
+   let shift = surfaceY - (1 - 2 * lerp(waterline, .45, close));
+   // At tight zoom the weighted rig can sit well below the framed waterline.
+   if (bottomRig) {
+    const baitY = baitPoint.copy(subject).project(camera).y;
+    const portrait = 1 - smoothstep(aspect, .45, .9);
+    const roomForControls = portrait * (1 - smoothstep(zoom, .79, 1));
+    shift = Math.min(lerp(shift, baitY + .08, close), baitY + lerp(.82, .18, roomForControls));
+   }
+   camera.projectionMatrix.elements[9] += shift;
    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
    if (!surveying || attempt >= 4) break;
    headPoint.set(angler.x, angler.y + 2.1, angler.z).project(camera);

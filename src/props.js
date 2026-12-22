@@ -4,7 +4,74 @@ const mat=(color)=>new T.MeshStandardMaterial({color,roughness:.95});
 const wood=mat('#bba17a'),stone=mat('#b2ada1'),roof=mat('#52656a'),teal=mat('#286d72'),yellow=mat('#e7b842'),boots=mat('#76614b'),trouser=mat('#31595b'),skin=mat('#d4b196');
 const box=new T.BoxGeometry(1,1,1),sphere=new T.SphereGeometry(1,9,6),cyl=new T.CylinderGeometry(.7,1,1,7);
 function mesh(parent,g,m,x,y,z,sx,sy,sz){let o=new T.Mesh(g,m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);parent.add(o);o.castShadow=true;o.receiveShadow=true;return o}
+// Tiered evergreen silhouettes in small stands, leaving open moor between them.
+function plantGroves(scene, groundHeight) {
+ const rng = random(827);
+ const points = [], shades = [];
+ const green = new T.Color('#315744');
+ for (let tier=0;tier<3;tier++) {
+  const base = tier*.24, radius = .27-tier*.054;
+  for (let i=0;i<5;i++) {
+   const a = (i+tier*.5)*Math.PI*.4, b = a+Math.PI*.4;
+   points.push(radius*Math.cos(a),base,radius*Math.sin(a),
+    0,base+.55,0,radius*Math.cos(b),base,radius*Math.sin(b));
+   const tint = green.clone().multiplyScalar(.7+tier*.22);
+   shades.push(...tint.toArray(),...tint.clone().multiplyScalar(1.45).toArray(),...tint.toArray());
+  }
+ }
+ const geometry = new T.BufferGeometry();
+ geometry.setAttribute('position',new T.Float32BufferAttribute(points,3));
+ geometry.setAttribute('color',new T.Float32BufferAttribute(shades,3));
+ geometry.computeVertexNormals();
+ const trees = new T.InstancedMesh(geometry,new T.MeshStandardMaterial({vertexColors:true,roughness:1}),120*24);
+ const dummy = new T.Object3D();
+ trees.name = 'Highland pine stands';
+ trees.count = 0;
+ for (let i=0;i<120;i++) {
+  const a = rng()*Math.PI*2, r = 1.02+rng()*.53;
+  const cx = 240*r*Math.cos(a), cz = 520*r*Math.sin(a);
+  for (let j=0;j<24;j++) {
+   const x = cx+(rng()-.5)*54, z = cz+(rng()-.5)*46;
+   const y = groundHeight(x,z);
+   if (y<3 || y>113 || Math.hypot(x-272,z-45)<45) continue;
+   const size = 6+rng()*12;
+   dummy.position.set(x,y-size*.12,z);
+   dummy.rotation.y = rng()*6;
+   dummy.scale.setScalar(size);
+   dummy.updateMatrix();
+   trees.setMatrixAt(trees.count++,dummy.matrix);
+  }
+ }
+ // Broad contact shade stays visible beyond the local sun map.
+ const terrain = scene.getObjectByName('Loch terrain')?.geometry;
+ if (terrain) {
+  const {width, height, widthSegments:cols, heightSegments:rows} = terrain.parameters;
+  const {color,position} = terrain.attributes;
+  const shade = new Float32Array(position.count);
+  const matrix = new T.Matrix4();
+  for (let i=0;i<trees.count;i++) {
+   trees.getMatrixAt(i,matrix);
+   const x = matrix.elements[12], z = matrix.elements[14];
+   const row = Math.round((.5+z/height)*rows), col = Math.round((.5+x/width)*cols);
+   for (let j=row-1;j<=row+1;j++) for (let k=col-1;k<=col+1;k++) {
+    const index = j*(cols+1)+k;
+    if (position.getY(index)<1) continue;
+    const r2 = (position.getX(index)-x)**2+(position.getZ(index)-z)**2;
+    shade[index] += .26*Math.exp(-r2/78);
+   }
+  }
+  for (let i=0;i<shade.length;i++) {
+   const light = 1-.51*Math.min(1,shade[i]);
+   color.setXYZ(i,color.getX(i)*light,color.getY(i)*light,color.getZ(i)*light);
+  }
+  color.needsUpdate = true;
+ }
+ trees.castShadow = trees.receiveShadow = true;
+ scene.add(trees);
+}
+
 export function populate(scene, groundHeight){
+ plantGroves(scene,groundHeight);
  const rng=random(97),dummy=new T.Object3D(),forest=mat('#3e6653'),pine=mat('#547c60'),birch=mat('#9ca96e'),bark=mat('#76694e'),rock=mat('#aaa79c');
  // Place the jetty and bothy at the graded landing on the eastern bank.
  const z = jettyZ;
@@ -13,7 +80,8 @@ export function populate(scene, groundHeight){
  const groups={trunk:[],pine:[],birch:[],rock:[],reeds:[],heather:[]};
  const add = (key, px, y, pz, sx, sy, sz, ry = 0) => {
   if (px >= x - 3 && px <= x + 15 && Math.abs(pz - z - 4) < 10) return;
-  if (px > 245 && px < 315 && Math.abs(pz - z) < 46) {
+  if (px > 258 && px < 296 && pz > 26 && pz < 74) return;
+  if (key !== 'reeds' || (px > 245 && px < 315 && Math.abs(pz - z) < 46)) {
    y += groundHeight(px, pz) - height(px, pz);
   }
   groups[key].push([px, y, pz, sx, sy, sz, ry]);
@@ -21,7 +89,15 @@ export function populate(scene, groundHeight){
  for(let i=0;i<1800;i++){let x=(rng()-.5)*1500,z=(rng()-.5)*1800,h=height(x,z),d=shore(x,z);if(h<2||h>120||d<.014||Math.hypot(x-245,z-45)<32)continue;let tall=5+rng()*9; if(rng()<.68){add('trunk',x,h+tall*.42,z,.35,tall*.84,.35);for(let j=0;j<3;j++)add('pine',x,h+tall*(.45+j*.21),z,tall*(.23-j*.05),tall*.52,tall*(.23-j*.05),rng()*6)}else{add('trunk',x,h+tall*.4,z,.2,tall*.8,.2);add('birch',x,h+tall*.85,z,tall*.3,tall*.35,tall*.3,rng()*6)}}
  for(let i=0;i<1300;i++){let a=rng()*Math.PI*2, r=1+.045*Math.sin(a*5)+.06*Math.cos(a*3)+.025*Math.sin(a*11)+(rng()-.4)*.14,x=240*r*Math.cos(a),z=520*r*Math.sin(a),h=height(x,z);if(Math.hypot(x-245,z-45)<20)continue;if(h>-1&&h<9){let k=rng();if(k<.25)add('rock',x,h+.3,z,.4+rng()*2,.3+rng()*1.4,.5+rng()*2,rng()*6);else if(k<.6&&h<2)for(let j=0;j<3;j++)add('reeds',x+rng(),Math.max(0,h)+.7,z+rng(),.05,.7+rng(),.05,rng()*6);else if(h>0)add('heather',x,h+.24,z,.65,.32,.55,rng()*6)}}
  const inst=(key,geo,material)=>{let m=new T.InstancedMesh(geo,material,groups[key].length);groups[key].forEach((v,i)=>{dummy.position.set(...v.slice(0,3));dummy.scale.set(...v.slice(3,6));dummy.rotation.set(0,v[6],0);dummy.updateMatrix();m.setMatrixAt(i,dummy.matrix);});m.castShadow=key==='trunk'||key==='pine'||key==='birch';m.receiveShadow=true;scene.add(m)};
- inst('trunk',cyl,bark);inst('pine',new T.ConeGeometry(1,1,8),forest);inst('birch',sphere,birch);inst('rock',new T.IcosahedronGeometry(1,0),rock);inst('reeds',cyl,mat('#89975a'));inst('heather',sphere,mat('#92758f'));
+ // The wide landscape batches are visible in both the main and mirror views.
+ // Trunk ends are buried in the ground and canopy.
+ inst('trunk',new T.CylinderGeometry(.7,1,1,5,1,true),bark);
+ inst('pine',new T.ConeGeometry(1,1,6,1,true),forest);
+ inst('birch',new T.DodecahedronGeometry(1),birch);
+ const stoneShape = new T.IcosahedronGeometry(1);
+ inst('rock',stoneShape,rock);
+ inst('reeds',new T.CylinderGeometry(.7,1,1,4,1,true),mat('#89975a'));
+ inst('heather',stoneShape,mat('#92758f'));
  const hut = new T.Group();
  hut.position.set(x + 11, groundHeight(x + 11, z + 9), z + 9);
  scene.add(hut);
@@ -99,5 +175,5 @@ export function populate(scene, groundHeight){
   minZ: hut.position.z - hutDepth / 2, maxZ: hut.position.z + hutDepth / 2,
   roofY: hut.position.y + 6.2,
  };
- return {boat, boatSeat, oars, deck, spawn, fisherman, fishermanBody, legs, arms, bothy};
+ return {hut, jetty, boat, boatSeat, oars, deck, spawn, fisherman, fishermanBody, legs, arms, bothy};
 }

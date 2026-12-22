@@ -8,24 +8,24 @@ const solarInclination = Math.PI * 50 / 180;
 
 const palettes = {
  night: {
-  skyTop: new Color('#111d35'), horizon: new Color('#344961'), fog: new Color('#354b61'),
-  ambient: new Color('#9db4dd'),
+  skyTop: new Color('#1c3050'), horizon: new Color('#475c78'), fog: new Color('#354b61'),
+  ambient: new Color('#b0c9f7'),
  },
  dawn: {
-  skyTop: new Color('#646e9d'), horizon: new Color('#dfac9c'), fog: new Color('#b4a8af'),
+  skyTop: new Color('#646e9d'), horizon: new Color('#ffb272'), fog: new Color('#b4a8af'),
   ambient: new Color('#c5cbe2'),
  },
  dusk: {
-  skyTop: new Color('#70718e'), horizon: new Color('#edaa76'), fog: new Color('#c4a88f'),
+  skyTop: new Color('#70718e'), horizon: new Color('#ff9756'), fog: new Color('#c4a88f'),
   ambient: new Color('#e2c8bb'),
  },
  day: {
-  skyTop: new Color('#679eb3'), horizon: new Color('#e0e5d9'), fog: new Color('#b9d7d4'),
+  skyTop: new Color('#508bc0'), horizon: new Color('#c4dfea'), fog: new Color('#abc7dc'),
   ambient: new Color('#e0f0ee'),
  },
 };
 const warmSun = new Color('#ffab62');
-const highSun = new Color('#fff0c8');
+const highSun = new Color('#ffeac0');
 const cloudTint = new Color('#a6b5c9');
 const nightCloudTint = new Color('#344359');
 const colorChannels = ['skyTop', 'horizon', 'fog', 'ambient'];
@@ -68,12 +68,12 @@ export function createEnvironment() {
   }
   const directLight = smoothstep(elevation, 0, .42);
   state.sunColor.copy(warmSun).lerp(highSun, daylight).lerp(overcastColor, .6 * cloudCover);
-  state.sunStrength = directLight * lerp(2.35, .55, cloudCover);
+  state.sunStrength = directLight * lerp(2.65, .45, cloudCover);
   state.sunGlow = twilight * lerp(1, .12, cloudCover);
   state.sunDisc = smoothstep(elevation, -.035, .055) * (1 - cloudCover) ** 2;
-  state.ambientStrength = (.62 + .4 * twilight + lerp(.98, .62, cloudCover) * daylight) * (1 - .18 * precipitation);
+  state.ambientStrength = (1.04 + .28 * twilight + lerp(.44, .47, cloudCover) * daylight) * (1 - .18 * precipitation);
   state.waterLight = (.13 + .34 * twilight + lerp(.53, .31, cloudCover) * daylight) * (1 - .18 * precipitation);
-  state.fogDensity = lerp(.0011, .00205, 1 - visibility);
+  state.fogDensity = lerp(.00096, .0027, 1 - visibility);
   return state;
  }
 

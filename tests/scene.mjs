@@ -8,8 +8,14 @@ import {createWalker} from '../src/walking.js';
 import {createDinghy} from '../src/dinghy.js';
 import {createLochCamera} from '../src/camera.js';
 import {createUnderwaterView, depthTicks} from '../src/underwater.js';
+import {createFishFollowView} from '../src/fish-follow-view.js';
 import {createFishing} from '../src/fishing.js';
 import {createTroutPopulation} from '../src/trout-population.js';
+import {createPerchPopulation} from '../src/perch-population.js';
+import {createCharPopulation} from '../src/char-population.js';
+import {createFishHabitat} from '../src/fish-habitat.js';
+import {createFishingPopulation} from '../src/fishing-population.js';
+import {createPerchView, createCharView} from '../src/resident-fish-view.js';
 import {createEnvironment} from '../src/environment.js';
 import {createAtmosphere} from '../src/atmosphere.js';
 import {createWeather} from '../src/weather.js';
@@ -177,6 +183,26 @@ for (const name of ['Reedbank cattails', 'Reedbank submerged plants', 'Reedbank 
   instances.getMatrixAt(i, instanceMatrix);
   root.setFromMatrixPosition(instanceMatrix);
   assert.ok(Math.abs(root.y - groundHeight(root.x, root.z)) < .0001, 'Reedbank plants root on rendered terrain');
+ }
+}
+const marginBounds = [
+ [150, 278, 71, 342], [-206, -53, -531, -330], [49, 186, -482, -330],
+];
+for (const [index, { area, sites, routes }] of reedbank.perchCover.margins.entries()) {
+ const [minX, maxX, minZ, maxZ] = marginBounds[index];
+ const inMargin = ({ x, z }) => x >= minX && x <= maxX && z >= minZ && z <= maxZ;
+ const beds = scene.children.filter(mesh => mesh.name.startsWith(`${area.name} · reed bed`));
+ assert.ok(beds.length >= 4 && beds.every(mesh => mesh.isInstancedMesh), 'Reeds span each marked shore in batches');
+ for (const mesh of beds) {
+  for (let i = 0; i < mesh.count; i++) {
+   mesh.getMatrixAt(i, instanceMatrix);
+   root.setFromMatrixPosition(instanceMatrix);
+   assert.ok(inMargin(root));
+   assert.ok(Math.abs(root.y - groundHeight(root.x, root.z)) < .0001 && root.y >= -1.551 && root.y <= .241);
+  }
+ }
+ for (const point of [...sites, ...routes.flat()]) {
+  assert.ok(inMargin(point) && groundHeight(point.x, point.z) < -1.55, 'Perch cover and routes sit in the marked shallows');
  }
 }
 const pads = scene.getObjectByName('Reedbank lily pads');
@@ -505,6 +531,161 @@ for (let frame = 0; frame < 480; frame++) {
 }
 assert.ok(resident.fish.filter((fish, i) => fish.position.distanceTo(initial[i]) > 5).length > 230, 'Fish patrol without a cast');
 assert.equal(resident.claim, null);
+
+const charScene = new T.Scene();
+const charWater = createWater(charScene);
+const deepHabitat = createFishHabitat(groundHeight, charWater);
+const char = createCharPopulation(deepHabitat, charWater);
+const sameChar = createCharPopulation(deepHabitat, charWater);
+const charEnvironment = createEnvironment();
+const charRoster = char.fish.slice();
+assert.equal(charRoster.length, 44);
+assert.equal(new Set(charRoster.map(fish => fish.id)).size, charRoster.length);
+assert.equal(new Set(charRoster.map(fish => fish.basin)).size, 4);
+assert.ok(charRoster.every(fish => fish.route.length === 4));
+const visited = new Map(charRoster.map(fish => [fish, new Set()]));
+const feedingChar = new Set();
+const watchedChar = char.fish[12];
+const followView = createFishFollowView(groundHeight, charWater);
+followView.resize(16 / 9);
+followView.open(watchedChar.yaw);
+assert.equal(followView.update(watchedChar.position, 0), true);
+const initialEye = followView.camera.position.clone();
+for (let i = 0; i < 1280; i++) {
+ const conditions = charEnvironment.update(.125);
+ charWater.uniforms.time.value += .125;
+ charWater.uniforms.wind.value = conditions.weather.wind;
+ char.update(.125, conditions);
+ sameChar.update(.125, conditions);
+ if (i === 20) followView.orbit(80);
+ if (i === 40) followView.scaleZoom(.65);
+ assert.equal(followView.update(watchedChar.position, .125), true);
+ const eye = followView.camera.position;
+ assert.ok(eye.y < charWater.renderedHeight(eye.x, eye.z) - .13 && eye.y >= groundHeight(eye.x, eye.z) + .13);
+ const onScreen = watchedChar.position.clone().project(followView.camera);
+ assert.ok(Math.abs(onScreen.x) < .4 && Math.abs(onScreen.y) < .4 && onScreen.z < 1, 'The camera stays with the swimming fish');
+ for (const [index, fish] of char.fish.entries()) {
+  const { x, y, z } = fish.position;
+  assert.equal(fish, charRoster[index], 'Resident IDs remain attached to the same fish');
+  assert.ok(fish.position.equals(sameChar.fish[index].position), 'Following a fish leaves its seeded route unchanged');
+  assert.ok(y >= groundHeight(x, z) + 1.09 && charWater.renderedHeight(x, z) - y > 10);
+  visited.get(fish).add(fish.waypoint);
+  if (fish.state === 'feeding') {
+   feedingChar.add(fish);
+   const { temperature, oxygen } = char.profileAt(fish);
+   assert.ok(temperature < 11.1 && oxygen >= 6.45);
+  }
+ }
+}
+assert.ok(initialEye.distanceTo(followView.camera.position) > 2, 'Following moves the camera through the loch');
+assert.ok(feedingChar.size >= 25);
+assert.ok(charRoster.every(fish => visited.get(fish).size === fish.route.length), 'Char complete their deep circuits');
+const updateCharView = createCharView(charScene, char, charWater);
+const charBatch = charScene.getObjectByName('Resident Arctic char');
+const deepSurvey = createUnderwaterView(charScene, groundHeight, charWater);
+const surveyHull = new T.Vector3(110, 0, 47.5);
+deepSurvey.open(Math.PI / 2, 16 / 9);
+deepSurvey.survey(surveyHull, surveyHull, .125, 0);
+updateCharView(deepSurvey.waterSample, null, 1);
+assert.ok(charBatch.visible && charBatch.count >= 8, 'Regular Cutaway shows resident char above the deep shelf');
+assert.ok(charRoster.some(fish => {
+ const projected = fish.position.clone().project(deepSurvey.camera);
+ return projected.z < 1 && Math.abs(projected.x) < .96 && Math.abs(projected.y) < .96
+  && deepSurvey.clippingPlanes[0].distanceToPoint(fish.position) > 0;
+}), 'A resident char is in the visible cross-section');
+updateCharView(null, null, 1);
+assert.equal(charBatch.visible, false, 'The char batch is hidden on the surface');
+
+const perch = createPerchPopulation(groundHeight, water, reedbank.perchCover);
+const quietPerch = createPerchPopulation(groundHeight, water, reedbank.perchCover);
+const perchScene = new T.Scene();
+const updatePerchView = createPerchView(perchScene, perch, water);
+const perchBatch = perchScene.getObjectByName('Resident European perch');
+const shoalingPerch = perch.fish.filter(fish => fish.shoal);
+const adultPerch = perch.fish.filter(fish => fish.route);
+assert.equal(perch.shoals.length, 13);
+assert.ok(perch.shoals.every(shoal => shoalingPerch.filter(fish => fish.shoal === shoal).length === 6));
+assert.equal(adultPerch.length, 8);
+assert.ok(Math.min(...adultPerch.map(fish => fish.lengthCm)) > Math.max(...shoalingPerch.map(fish => fish.lengthCm)));
+const originalPerch = perch.fish.slice();
+const feedingPerch = new Set();
+const adultWaypoints = new Map(adultPerch.map(fish => [fish, new Set()]));
+function advancePerch(seconds) {
+ for (let i = 0; i < seconds * 8; i++) {
+  const conditions = fishEnvironment.update(.125);
+  water.uniforms.time.value += .125;
+  perch.update(.125, conditions);
+  quietPerch.update(.125, conditions);
+  for (const fish of perch.fish) {
+   const { x, y, z } = fish.position;
+   assert.ok(y >= groundHeight(x, z) + .15 && y < water.renderedHeight(x, z), 'Shoaling and fleeing perch keep to the water');
+   if (fish.state === 'feeding') {
+    feedingPerch.add(fish);
+    adultWaypoints.get(fish)?.add(fish.waypoint);
+   }
+  }
+ }
+}
+
+function shoalSpread() {
+ return Math.max(...shoalingPerch.flatMap(fish => shoalingPerch
+  .filter(neighbour => neighbour.shoal === fish.shoal)
+  .map(neighbour => fish.position.distanceTo(neighbour.position))));
+}
+
+advancePerch(9);
+assert.ok(feedingPerch.size > 1, 'Perch feed with the rod stowed');
+assert.ok(shoalingPerch.every(fish => Math.hypot(fish.position.x - fish.shoal.x, fish.position.z - fish.shoal.z) < 2.4));
+updatePerchView(new T.Vector3(263, -.5, 65), null, 1);
+assert.equal(perchBatch.count, 15, 'The two original shoals and three adults are drawn beside the bothy');
+updatePerchView(null, null, 1);
+assert.equal(perchBatch.visible, false, 'The batch stays hidden outside the cutaway');
+perch.disturb(new T.Vector3(200, 0, 45), .46, 13);
+advancePerch(1);
+assert.ok(perch.fish.every((fish, i) => fish.position.equals(quietPerch.fish[i].position)), 'Distant noise and changes of view leave perch paths alone');
+assert.ok(adultPerch.every(fish => !fish.shoal && fish.route.length > 2));
+assert.equal(new Set(adultPerch.map(fish => fish.route)).size, adultPerch.length);
+
+const groupedSpread = shoalSpread();
+const beforeAlarm = perch.fish.map(fish => fish.position.clone());
+const disturbanceSource = createFishingPopulation(createTroutPopulation(groundHeight, water, { count: 0 }), perch);
+disturbanceSource.disturb(new T.Vector3(259, 0, 63), .46, 13);
+assert.ok(perch.fish.some(fish => fish.state === 'fleeing'));
+assert.ok(perch.fish.every((fish, i) => fish.position.equals(beforeAlarm[i])), 'Disturbance changes direction without teleporting the fish');
+advancePerch(2);
+assert.ok(shoalSpread() > groupedSpread + 1, 'Shoalmates scatter in different directions');
+const scatteredSpread = shoalSpread();
+assert.ok(perch.fish.some(fish => fish.state === 'hiding'));
+advancePerch(15);
+assert.ok(shoalingPerch.every(fish => fish.state === 'shoaling' || fish.state === 'feeding'), 'The shoals re-form once the water is quiet');
+assert.ok(shoalSpread() < scatteredSpread - 1);
+assert.ok(shoalingPerch.every(fish => Math.hypot(fish.position.x - fish.shoal.x, fish.position.z - fish.shoal.z) < 2.4));
+assert.equal(perch.fish.length, originalPerch.length);
+assert.ok(perch.fish.every((fish, i) => fish === originalPerch[i]), 'The same individuals return to cover');
+advancePerch(65);
+for (const fish of adultPerch) {
+ if (fish.id <= 15) assert.equal(adultWaypoints.get(fish).size, fish.route.length, 'Each bothy adult visits every patch on its route');
+ assert.ok(fish.state === 'foraging' || fish.state === 'feeding', 'The adults resume independent foraging after disturbance');
+}
+for (const { area, sites } of reedbank.perchCover.margins) {
+ const site = sites[0];
+ const focus = new T.Vector3(site.x, -.85, site.z);
+ updatePerchView(focus, null, 1);
+ assert.ok(perchBatch.count >= 6, 'The nearest shoal draws in the cutaway on each marked shore');
+ perch.disturb(focus, .46, 13);
+ assert.ok(perch.fish.some(fish => fish.shoal?.id === site.id && fish.state === 'fleeing'));
+ assert.ok(perch.fish.every(fish => fish.area === area || fish.state !== 'fleeing'), 'Disturbance stays in the local habitat');
+ advancePerch(16);
+ assert.ok(perch.fish.filter(fish => fish.shoal?.id === site.id).every(fish => fish.state === 'shoaling' || fish.state === 'feeding'));
+ perch.setBait(focus, false);
+ for (let i = 0; i < 30 && !perch.claim; i++) advancePerch(1);
+ assert.equal(perch.claim?.shoal?.id, site.id, 'A resident perch can find settled bait beside the new reeds');
+ perch.recover(perch.claim, 'Bait withdrawn');
+ perch.setBait(null);
+}
+advancePerch(175);
+for (const fish of adultPerch) assert.equal(adultWaypoints.get(fish).size, fish.route.length);
+
 const catchPopulation = createTroutPopulation(groundHeight, water, { count: 1 });
 const fixtureTrout = catchPopulation.fish[0];
 const testBait = new T.Vector3(254, water.renderedHeight(254, 62) - .75, 62);
@@ -518,7 +699,7 @@ for (let i = 0; i < 15; i++) catchPopulation.update(.125, fishEnvironment.update
 assert.equal(catchPopulation.claim, null, 'An inspection can end without a bite');
 assert.ok(catchPopulation.events.some(event => event.id === fixtureTrout.id && event.reason === 'Inspected bait and passed'));
 catchPopulation.setBait(null);
-const fishing = createFishing(scene, world, groundHeight, water, catchPopulation, record => catches.push(record), dinghy, recordCue);
+const fishing = createFishing(scene, world, groundHeight, water, createFishingPopulation(catchPopulation), record => catches.push(record), dinghy, recordCue);
 const float = scene.getObjectByName('Fishing float');
 const ripple = scene.getObjectByName('Fishing ripple');
 const trout = scene.getObjectByName('Brown trout');
@@ -898,5 +1079,222 @@ advanceTo('ready');
 fishing.release();
 assert.equal(fishing.adjustBaitDepth(-1), false);
 fishing.leave();
+
+// Fish a real Reedbank shoal through the float rig with no perch positions forced.
+const reedScene = new T.Scene();
+const reedWater = createWater(reedScene);
+const reedGround = createTerrain(reedScene, reedWater);
+const reedWorld = populate(reedScene, reedGround);
+const reedCover = createReedbank(reedScene, reedGround, reedWater, reedWorld.bothy).perchCover;
+const reedPerch = createPerchPopulation(reedGround, reedWater, reedCover);
+const reedTrout = createTroutPopulation(reedGround, reedWater, { count: 1 });
+const reedPopulation = createFishingPopulation(reedTrout, reedPerch);
+const reedEnvironment = createEnvironment();
+const perchCatches = [];
+const reedFishing = createFishing(reedScene, reedWorld, reedGround, reedWater, reedPopulation, record => perchCatches.push(record));
+const perchModel = reedScene.getObjectByName('European perch');
+const bankX = reedWorld.bothy.minX - 4.7, bankZ = reedWorld.bothy.maxZ + 4;
+const reedRoster = reedPerch.fish.slice();
+reedWorld.fisherman.position.set(bankX, reedGround(bankX, bankZ), bankZ);
+
+function advanceReedFishing(frames) {
+ for (let i = 0; i < frames; i++) {
+  const conditions = reedEnvironment.update(dt);
+  reedWater.uniforms.time.value += dt;
+  reedWater.uniforms.wind.value = conditions.weather.wind;
+  reedPopulation.update(dt, conditions);
+  reedFishing.update(dt, Math.PI / 2);
+ }
+}
+
+function reachReedState(state, limit) {
+ for (let frame = 0; frame < limit && reedFishing.state !== state; frame++) advanceReedFishing(1);
+ assert.equal(reedFishing.state, state);
+}
+
+advanceReedFishing(550);
+assert.equal(reedFishing.enter(), true);
+assert.equal(reedFishing.press(), true);
+advanceReedFishing(5);
+reedFishing.release();
+reachReedState('floating', 120);
+advanceReedFishing(540);
+assert.equal(reedPerch.visitor, null, 'Perch stay away from the default shallow bait');
+assert.equal(reedFishing.state, 'floating');
+for (let i = 0; i < 3; i++) assert.equal(reedFishing.adjustBaitDepth(1), true);
+advanceReedFishing(120);
+assert.equal(reedPerch.visitor, null, 'Lowered bait must settle before perch start to inspect it');
+assert.ok(Math.abs(reedFishing.baitDepth - 1.09) < .001);
+reachReedState('investigating', 900);
+assert.equal(reedFishing.fishName, 'Perch');
+assert.equal(reedFishing.adjustBaitDepth(-1), true);
+advanceReedFishing(60);
+assert.equal(reedFishing.state, 'floating', 'A depth change breaks the approach');
+assert.equal(reedFishing.adjustBaitDepth(1), true);
+reachReedState('bite', 2700);
+
+const hookedPerch = reedPerch.claim, hookBait = reedFishing.baitPosition.clone();
+const competitor = reedTrout.fish[0];
+assert.ok(reedRoster.includes(hookedPerch) && hookedPerch.position.distanceTo(hookBait) < .22);
+assert.equal(reedFishing.residentOnLine, hookedPerch);
+assert.equal(perchModel.visible, true);
+assert.equal(reedScene.getObjectByName('Brown trout').visible, false);
+competitor.position.copy(hookBait);
+competitor.state = 'investigating';
+competitor.appetite = 1;
+competitor.caution = 0;
+advanceReedFishing(60);
+assert.equal(reedTrout.claim, null, 'A trout cannot take bait already claimed by a perch');
+assert.equal(reedPopulation.claim, hookedPerch);
+
+assert.equal(reedFishing.press(), true);
+reedFishing.release();
+advanceReedFishing(1);
+assert.equal(reedFishing.underwaterSubject, perchModel.position);
+assert.ok(perchModel.position.y < reedWater.renderedHeight(perchModel.position.x, perchModel.position.z) - .75);
+assert.equal(reedTrout.assessBait(competitor), '', 'The hook is unavailable to other fish during the fight');
+for (let frame = 0; frame < 900 && reedFishing.state === 'fighting'; frame++) {
+ assert.equal(reedFishing.residentOnLine, hookedPerch);
+ if (reedFishing.pulling && reedFishing.reeling) reedFishing.release();
+ if (!reedFishing.pulling && !reedFishing.reeling) reedFishing.press();
+ advanceReedFishing(1);
+}
+assert.equal(reedFishing.state, 'landed');
+assert.equal(reedFishing.residentOnLine, hookedPerch);
+assert.equal(reedFishing.press(), false, 'A new cast waits for release');
+assert.equal(perchCatches.length, 1);
+const [perchCatch] = perchCatches;
+assert.equal(perchCatch.species, 'European perch');
+assert.equal(perchCatch.location, 'Reedbank');
+assert.equal(perchCatch.residentId, hookedPerch.id);
+assert.equal(perchCatch.lengthCm, hookedPerch.lengthCm);
+assert.equal(perchCatch.weightKg, hookedPerch.weightKg);
+assert.equal(reedFishing.releaseCatch(), true);
+reachReedState('released', 150);
+assert.equal(perchModel.visible, false);
+assert.equal(perchCatches.length, 1, 'Releasing does not write another catch');
+assert.ok(hookedPerch.position.distanceTo(perchModel.position) < .09, 'The same perch returns at the end of its swim away');
+advanceReedFishing(720);
+assert.ok(reedPerch.fish.length === reedRoster.length && reedPerch.fish.every((fish, i) => fish === reedRoster[i]));
+assert.ok(hookedPerch.state === 'feeding' || hookedPerch.state === (hookedPerch.shoal ? 'shoaling' : 'foraging'),
+ 'The released perch returns to its shoal or feeding route');
+
+// Row to the deep shelf and land a resident char with the weighted rig.
+const bottomScene = new T.Scene();
+const bottomWater = createWater(bottomScene);
+const bottomGround = createTerrain(bottomScene, bottomWater);
+const bottomWorld = populate(bottomScene, bottomGround);
+const bottomHabitat = createFishHabitat(bottomGround, bottomWater);
+const bottomChar = createCharPopulation(bottomHabitat, bottomWater);
+const bottomTrout = createTroutPopulation(bottomGround, bottomWater, { habitat: bottomHabitat });
+const bottomRoster = bottomChar.fish.slice();
+const bottomPopulation = createFishingPopulation(bottomTrout, null, bottomChar);
+const bottomDinghy = createDinghy(bottomWorld, bottomWater, bottomGround);
+const bottomEnvironment = createEnvironment();
+const bottomCatches = [];
+const bottomFishing = createFishing(bottomScene, bottomWorld, bottomGround, bottomWater, bottomPopulation,
+ record => bottomCatches.push(record), bottomDinghy);
+const sinker = bottomScene.getObjectByName('Bottom sinker');
+const bottomLine = bottomScene.getObjectByName('Fishing line').geometry.attributes.position;
+const charModel = bottomScene.getObjectByName('Arctic char');
+
+function bottomStep(row = 0) {
+ const conditions = bottomEnvironment.update(dt);
+ bottomWater.uniforms.time.value += dt;
+ bottomWater.uniforms.wind.value = conditions.weather.wind;
+ bottomDinghy.update(bottomWater.uniforms.time.value, dt, row, 0, bottomFishing.active);
+ bottomPopulation.update(dt, conditions);
+ bottomFishing.update(dt, bottomFishing.aimYaw);
+}
+
+function bottomUntil(criterion, limit, row = 0) {
+ for (let frame = 0; frame < limit && !criterion(); frame++) bottomStep(row);
+ assert.ok(criterion());
+}
+
+assert.equal(bottomFishing.setRig('bottom'), false, 'Bottom fishing starts in the anchored dinghy');
+bottomWorld.fisherman.position.x += 2;
+assert.equal(bottomDinghy.board(), true);
+bottomUntil(() => bottomDinghy.state === 'aboard', 50);
+assert.equal(bottomFishing.enter(), false, 'The underway dinghy cannot deploy the rig');
+bottomUntil(() => bottomWorld.boat.position.x < 115, 1920, 1);
+bottomUntil(() => bottomDinghy.canAnchor(), 160);
+assert.equal(bottomDinghy.dropAnchor(), true);
+assert.equal(bottomFishing.enter(), true);
+assert.equal(bottomFishing.rig, 'float');
+assert.equal(bottomFishing.setRig('bottom'), true);
+assert.equal(bottomFishing.press(), true);
+bottomFishing.release();
+assert.equal(bottomFishing.state, 'lowering');
+assert.equal(bottomFishing.setRig('float'), false, 'The deployed rig must be retrieved before switching');
+bottomUntil(() => bottomFishing.baitPosition && bottomFishing.baitDepth > 10, 200);
+assert.equal(bottomChar.claim, null);
+assert.equal(bottomChar.visitor, null);
+assert.equal(bottomScene.getObjectByName('Fishing float').visible, false);
+assert.ok(sinker.visible);
+assert.equal(bottomFishing.underwaterSubject, bottomFishing.baitPosition);
+assert.ok(Math.abs(bottomLine.getY(bottomLine.count - 1) - bottomFishing.baitPosition.y) < .001);
+bottomUntil(() => bottomFishing.state === 'soaking', 450);
+const bed = bottomGround(bottomFishing.baitPosition.x, bottomFishing.baitPosition.z);
+assert.ok(Math.abs(bottomFishing.baitPosition.y - bed - 3) < .001);
+const bottomCutaway = createUnderwaterView(bottomScene, bottomGround, bottomWater);
+bottomCutaway.open(bottomFishing.castYaw, 16 / 9);
+bottomCutaway.update(bottomFishing.underwaterSubject, bottomWorld.fisherman.position, dt, bottomFishing.castYaw, true);
+for (const zoom of [.75, .44]) {
+ bottomCutaway.scaleZoom(zoom);
+ bottomCutaway.update(bottomFishing.underwaterSubject, bottomWorld.fisherman.position, 1, bottomFishing.castYaw, true);
+ const closeBait = bottomFishing.baitPosition.clone().project(bottomCutaway.camera);
+ assert.ok(Math.abs(closeBait.y) < .90 && Math.abs(closeBait.x) < .90, 'Zoom keeps the bottom bait in view');
+}
+bottomCutaway.open(bottomFishing.castYaw, 320 / 750);
+bottomCutaway.update(bottomFishing.underwaterSubject, bottomWorld.fisherman.position, dt, bottomFishing.castYaw, true);
+bottomCutaway.scaleZoom(.60);
+bottomCutaway.update(bottomFishing.underwaterSubject, bottomWorld.fisherman.position, 1, bottomFishing.castYaw, true);
+assert.ok(bottomFishing.baitPosition.clone().project(bottomCutaway.camera).y > -.25, 'Pinching keeps bait above the narrow fishing HUD');
+assert.equal(bottomFishing.adjustBaitDepth(-1), true);
+bottomUntil(() => bottomFishing.baitPosition.y - bed > 3.99, 60);
+assert.equal(bottomFishing.adjustBaitDepth(1), true);
+bottomUntil(() => Math.abs(bottomFishing.baitPosition.y - bed - 3) < .001, 60);
+
+bottomUntil(() => bottomFishing.state === 'investigating', 2400);
+assert.equal(bottomFishing.fishName, 'Char');
+assert.ok(charModel.visible);
+bottomUntil(() => bottomFishing.state === 'bite', 950);
+const hookedChar = bottomFishing.residentOnLine;
+const hookAt = hookedChar.position.clone();
+assert.ok(bottomRoster.includes(hookedChar));
+assert.ok(hookAt.distanceTo(bottomFishing.baitPosition) < .2);
+assert.equal(bottomFishing.press(), true);
+bottomFishing.release();
+bottomStep();
+assert.equal(bottomFishing.state, 'fighting');
+assert.equal(bottomFishing.underwaterSubject, charModel.position);
+assert.ok(Math.abs(charModel.position.y - hookAt.y) < .1, 'The hooked char begins at the bite depth');
+for (let i = 0; i < 1200 && bottomFishing.state === 'fighting'; i++) {
+ assert.equal(bottomFishing.residentOnLine, hookedChar);
+ if (bottomFishing.pulling && bottomFishing.reeling) bottomFishing.release();
+ if (!bottomFishing.pulling && !bottomFishing.reeling) bottomFishing.press();
+ bottomStep();
+}
+assert.equal(bottomFishing.state, 'landed');
+assert.equal(bottomCatches.length, 1);
+const [charCatch] = bottomCatches;
+assert.equal(charCatch.species, 'Arctic char');
+assert.equal(charCatch.residentId, hookedChar.id);
+assert.equal(charCatch.lengthCm, hookedChar.lengthCm);
+assert.equal(charCatch.weightKg, hookedChar.weightKg);
+assert.deepEqual(charCatch.position, { x: hookAt.x, z: hookAt.z });
+assert.equal(bottomFishing.releaseCatch(), true);
+bottomUntil(() => bottomFishing.state === 'released', 150);
+assert.equal(hookedChar.state, 'recovering');
+assert.ok(hookedChar.position.distanceTo(charModel.position) < .1, 'The resident resumes simulation at the release point');
+bottomUntil(() => hookedChar.state === 'cruising', 2100);
+assert.ok(bottomChar.fish.every((fish, index) => fish === bottomRoster[index]));
+assert.equal(bottomCatches.length, 1);
+assert.equal(bottomDinghy.anchored, true);
+assert.equal(bottomFishing.setRig('float'), true);
+bottomPopulation.setBait(hookAt, false);
+for (let i = 0; i < 180; i++) bottomStep();
+assert.equal(bottomChar.claim, null, 'The float rig remains a separate technique');
 
 console.log({meshes,triangles,instances});

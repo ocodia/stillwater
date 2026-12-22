@@ -1,3 +1,7 @@
+import {loadAngler} from './angler.js';
+import {loadHeadlands} from './headlands.js';
+import {createReflections, reflectObject} from './reflections.js';
+import {loadLanding} from './landing.js';
 import * as T from '../assets/vendor/three.module.js';
 import {createTerrain} from './terrain.js';
 import {createWater} from './water.js';
@@ -7,6 +11,7 @@ import {createDinghy} from './dinghy.js';
 import {createWalker} from './walking.js';
 import {createLochCamera} from './camera.js';
 import {createUnderwaterView} from './underwater.js';
+import {createFishFollowView} from './fish-follow-view.js';
 import {connectDepthScale} from './depth-scale.js';
 import {createFishing} from './fishing.js';
 import {connectFishingControls} from './fishing-controls.js';
@@ -16,7 +21,11 @@ import {createAtmosphere} from './atmosphere.js';
 import {connectLochAudio} from './audio.js';
 import {createWildlife} from './wildlife.js';
 import {createTroutPopulation} from './trout-population.js';
-import {createTroutView} from './trout-view.js';
+import {createPerchPopulation} from './perch-population.js';
+import {createCharPopulation} from './char-population.js';
+import {createFishHabitat} from './fish-habitat.js';
+import {createFishingPopulation} from './fishing-population.js';
+import {createTroutView, createPerchView, createCharView} from './resident-fish-view.js';
 import {connectFishDebug} from './fish-debug.js';
 const $=s=>document.querySelector(s);
 const dinghyActionText = {
@@ -32,31 +41,55 @@ try {
  const water = createWater(scene);
  const groundHeight = createTerrain(scene, water);
  const world = populate(scene, groundHeight);
+ const poseAngler = loadAngler(world);
+ const renderReflection = createReflections(scene,water);
+ loadHeadlands(scene,world,groundHeight);
+ const landing = loadLanding(scene, world, groundHeight);
  const reedbank = createReedbank(scene, groundHeight, water, world.bothy);
  const environment = createEnvironment();
- const atmosphere = createAtmosphere(scene, water);
+ const atmosphere = createAtmosphere(scene, water, world.hut.position);
+ for (const object of scene.children) {
+  if (object !== water.mesh && object.name !== 'Rain streaks' && object.name !== 'Reedbank submerged plants') reflectObject(object);
+ }
+ renderer.info.autoReset = false;
+ renderer.shadowMap.enabled = true;
+ renderer.shadowMap.type = T.PCFShadowMap;
+ // The mirror renders first. Share its sun map with the main view.
+ renderer.shadowMap.autoUpdate = false;
  const wildlife = createWildlife(scene, groundHeight, water, world);
  const lochAudio = connectLochAudio($('#loch-sound'), groundHeight, camera);
  const options = new URLSearchParams(location.search);
  const debugFish = options.get('fishDebug') === '1';
  const requestedSeed = debugFish && options.has('fishSeed') ? Number(options.get('fishSeed')) : NaN;
- const troutPopulation = createTroutPopulation(groundHeight, water, { seed: Number.isSafeInteger(requestedSeed) ? requestedSeed : 1729 });
+ const seed = Number.isSafeInteger(requestedSeed) ? requestedSeed : 1729;
+ const habitat = createFishHabitat(groundHeight, water);
+ const perchPopulation = createPerchPopulation(groundHeight, water, reedbank.perchCover, seed);
+ const troutPopulation = createTroutPopulation(groundHeight, water, { seed, habitat });
+ const charPopulation = createCharPopulation(habitat, water, seed);
+ const fishPopulation = createFishingPopulation(troutPopulation, perchPopulation, charPopulation);
  const updateResidentTrout = createTroutView(scene, troutPopulation, water);
- const updateFishDebug = debugFish ? connectFishDebug(scene, troutPopulation, water) : null;
- const walker = createWalker(world, groundHeight, lochAudio.playCue);
+ const updateResidentPerch = createPerchView(scene, perchPopulation, water);
+ const updateResidentChar = createCharView(scene, charPopulation, water);
+ const walker = createWalker(world, groundHeight, (cue, position, strength) => {
+  if (cue === 'bankStep') perchPopulation.disturb(position, .27, 5);
+  lochAudio.playCue(cue, position, strength);
+ });
  const dinghy = createDinghy(world, water, groundHeight, (cue, position, strength) => {
-  if (cue === 'row') troutPopulation.disturb(position, .32 * strength, 11);
+  if (cue === 'row') fishPopulation.disturb(position, .32 * strength, 11);
   lochAudio.playCue(cue, position, strength);
  });
  const cameraRig = createLochCamera(camera, groundHeight, world.bothy, walker.position);
- const fishing = createFishing(scene, world, groundHeight, water, troutPopulation, record => catchLog.recordCatch(record), dinghy, lochAudio.playCue);
+ const fishing = createFishing(scene, world, groundHeight, water, fishPopulation, record => catchLog.recordCatch(record), dinghy, lochAudio.playCue);
  const underwater = createUnderwaterView(scene, groundHeight, water);
+ const fishFollowView = debugFish ? createFishFollowView(groundHeight, water) : null;
+ fishFollowView?.resize(camera.aspect);
+ const watchedPosition = new T.Vector3();
  const updateDepthScale = connectDepthScale($('#depth-scale'), $('#survey-line'), underwater);
  const surfaceClipping = renderer.clippingPlanes;
  const underwaterButton = $('#underwater-view');
  const depthLabel = $('#loch-depth');
  const fishAction = $('#fish-action');
- let isUnderwater = false;
+ let isUnderwater = false, followedFish = null, watching = false;
 
  const keys = new Set(), touchMoves = new Map(), orbitPoints = new Map();
  const moveKeys = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'];
@@ -74,6 +107,10 @@ try {
  }
  function toggleUnderwater() {
   if (catchLog.isOpen) return;
+  if (followedFish) {
+   fishDebug.clearFollow();
+   return;
+  }
   isUnderwater = !isUnderwater;
   if (isUnderwater) {
    if (cameraRig.isOverview) returnFromOverview();
@@ -85,21 +122,39 @@ try {
  }
  function updateUnderwater(dt) {
   const aboard = dinghy.state === 'aboard';
-  if (isUnderwater) {
+  watching = false;
+  if (followedFish) {
+   const { fish, population } = followedFish;
+   const onLine = fish === fishing.residentOnLine ? fishing.residentViewPosition : null;
+   if (onLine) watchedPosition.copy(onLine);
+   else watchedPosition.lerpVectors(fish.previous, fish.position, population.interpolation);
+   const bed = groundHeight(watchedPosition.x, watchedPosition.z);
+   if (bed >= water.renderedHeight(watchedPosition.x, watchedPosition.z) - .28 && fish.lastWater) {
+    watchedPosition.copy(fish.lastWater);
+   }
+   watching = fishFollowView.update(watchedPosition, dt, fish.yaw, fish.lengthCm);
+  }
+  const cutaway = isUnderwater && !watching;
+  if (cutaway) {
    const subject = fishing.underwaterSubject;
-   if (!subject || !underwater.update(subject, walker.position, dt, fishing.castYaw)) {
+   if (!subject || !underwater.update(subject, walker.position, dt, fishing.castYaw, fishing.rig === 'bottom')) {
     underwater.survey(aboard ? world.boat.position : walker.position, walker.position, dt,
      aboard ? dinghy.heading : undefined, fishing.active ? cameraRig.yaw : undefined);
    }
   }
-  document.body.classList.toggle('cutaway', isUnderwater);
-  underwater.setVisible(isUnderwater);
-  const sample = isUnderwater ? underwater.waterSample : null;
+  document.body.classList.toggle('cutaway', cutaway || watching);
+  document.body.classList.toggle('following-fish', Boolean(followedFish));
+  underwater.setVisible(cutaway);
+  const sample = cutaway ? underwater.waterSample : null;
   updateDepthScale(Boolean(sample));
-  const pressed = String(isUnderwater);
+  const pressed = String(isUnderwater || Boolean(followedFish));
   if (underwaterButton.getAttribute('aria-pressed') !== pressed) underwaterButton.setAttribute('aria-pressed', pressed);
-  depthLabel.hidden = !isUnderwater;
-  if (isUnderwater) {
+  depthLabel.hidden = !isUnderwater && !followedFish;
+  if (followedFish) {
+   const depth = Math.max(0, water.renderedHeight(watchedPosition.x, watchedPosition.z) - watchedPosition.y);
+   const label = `${followedFish.name} #${followedFish.fish.id} · ${depth.toFixed(1)} m deep`;
+   if (depthLabel.textContent !== label) depthLabel.textContent = label;
+  } else if (isUnderwater) {
    const depth = `${underwater.depth.toFixed(1)} m`;
    const offset = Math.round(underwater.shoreOffset);
    let label = 'No nearby water';
@@ -111,12 +166,18 @@ try {
    }
    if (depthLabel.textContent !== label) depthLabel.textContent = label;
   }
-  return sample;
+  return watching ? watchedPosition : sample;
  }
  underwaterButton.onclick = toggleUnderwater;
  addEventListener('blur', clearMovement);
  $('#fish-debug').addEventListener('focusin', clearMovement);
- $('#fish-debug').addEventListener('keydown', event => event.stopPropagation());
+ $('#fish-debug').addEventListener('keydown', event => {
+  if (event.key === 'Escape' && followedFish) fishDebug.clearFollow();
+  event.stopPropagation();
+ });
+ function orbitView() {
+  return followedFish ? fishFollowView : isUnderwater ? underwater : cameraRig;
+ }
  function isMoving(key, arrowKey) {
   if (keys.has(key) || keys.has(arrowKey)) return true;
   for (const move of touchMoves.values()) if (move === key) return true;
@@ -145,8 +206,9 @@ try {
    const other = Array.from(orbitPoints.values()).find(value => value !== point);
    const before = Math.hypot(point.x - other.x, point.y - other.y);
    const after = Math.hypot(x - other.x, y - other.y);
-   const view = isUnderwater ? underwater : cameraRig;
-   if (before > 3 && after > 3) view.scaleZoom(before / after);
+   if (before > 3 && after > 3) orbitView().scaleZoom(before / after);
+  } else if (followedFish) {
+   fishFollowView.orbit(x - point.x);
   } else if (isUnderwater && !(fishing.active && !fishing.underwaterSubject)) {
    underwater.orbit(x - point.x);
   } else {
@@ -157,8 +219,7 @@ try {
  });
  canvas.addEventListener('wheel', event => {
   event.preventDefault();
-  const view = isUnderwater ? underwater : cameraRig;
-  view.scaleZoom(Math.exp(event.deltaY * .0013));
+  orbitView().scaleZoom(Math.exp(event.deltaY * .0013));
  }, { passive: false });
 
  const movementButtons = document.querySelectorAll('[data-move]');
@@ -187,7 +248,17 @@ try {
  const fishingControls = connectFishingControls(fishing, cameraRig, () => {
   if (dinghy.state === 'aboard') cameraRig.row(dinghy.heading);
   else followPlayer();
- });
+ }, () => !followedFish);
+ const fishDebug = debugFish ? connectFishDebug(scene, troutPopulation, perchPopulation, charPopulation, water, (fish, population) => {
+  if (fish) {
+   const name = population === charPopulation ? 'Arctic char' : population === perchPopulation ? 'European perch' : 'Brown trout';
+   followedFish = { fish, population, name };
+   fishFollowView.open(fish.yaw);
+   fishingControls.cancelHold();
+  } else followedFish = null;
+  clearMovement();
+  overviewButton.setAttribute('aria-pressed', String(cameraRig.isOverview && !followedFish));
+ }) : null;
  const dinghyButton = $('#dinghy-action');
  const dinghyStatus = $('#dinghy-status');
  const anchorButton = $('#anchor-action');
@@ -224,7 +295,7 @@ try {
   lastDinghyState = state;
  }
  function useDinghy() {
-  if (cameraRig.isOverview || fishing.active) return false;
+  if (followedFish || cameraRig.isOverview || fishing.active) return false;
   const stepping = dinghy.state === 'ashore' ? dinghy.board() : dinghy.disembark();
   if (!stepping) return false;
   clearMovement();
@@ -234,9 +305,9 @@ try {
   return true;
  }
  function useAnchor() {
-  if (cameraRig.isOverview || fishing.active || catchLog.isOpen) return;
+  if (followedFish || cameraRig.isOverview || fishing.active || catchLog.isOpen) return;
   if (dinghy.anchored ? dinghy.raiseAnchor() : dinghy.dropAnchor()) {
-   troutPopulation.disturb(world.boat.position, dinghy.anchored ? .46 : .23, 13);
+   fishPopulation.disturb(world.boat.position, dinghy.anchored ? .46 : .23, 13);
    clearMovement();
    fishingControls.update();
    updateDinghyControls();
@@ -249,6 +320,10 @@ try {
   if (event.key.toLowerCase() === 'u') {
    event.preventDefault();
    toggleUnderwater();
+   return;
+  }
+  if (followedFish) {
+   if (event.key === 'Escape') fishDebug.clearFollow();
    return;
   }
   if (event.key.toLowerCase() === 'q') {
@@ -265,9 +340,10 @@ try {
  const catchLog = connectCatchLog(() => {
   clearMovement();
   fishingControls.cancelHold();
-  troutPopulation.setBait(null);
+  fishPopulation.setBait(null);
  });
  $('#home').onclick = () => {
+  fishDebug?.clearFollow();
   fishingControls.leave();
   dinghy.reset();
   walker.reset();
@@ -276,6 +352,9 @@ try {
   updateDinghyControls();
  };
  overviewButton.onclick = () => {
+  const wasFollowing = Boolean(followedFish);
+  fishDebug?.clearFollow();
+  if (wasFollowing && cameraRig.isOverview) return;
   if (dinghy.state !== 'ashore') clearMovement();
   if (cameraRig.isOverview) {
    returnFromOverview();
@@ -345,6 +424,7 @@ try {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   underwater.resize(camera.aspect);
+  fishFollowView?.resize(camera.aspect);
   renderer.setSize(innerWidth, innerHeight);
  });
  let last=performance.now(),frames=0,report=last,t=0;
@@ -359,7 +439,7 @@ try {
   const forward = Number(isMoving('w', 'arrowup')) - Number(isMoving('s', 'arrowdown'));
   const right = Number(isMoving('d', 'arrowright')) - Number(isMoving('a', 'arrowleft'));
   const dinghyState = dinghy.state;
-  const atPlay = !cameraRig.isOverview && !catchLog.isOpen;
+  const atPlay = !followedFish && !cameraRig.isOverview && !catchLog.isOpen;
   if (atPlay && !fishing.active && dinghyState === 'ashore') walker.update(forward, right, cameraRig.yaw, dt);
   water.uniforms.time.value=t;
   water.uniforms.wind.value = conditions.weather.wind;
@@ -370,19 +450,30 @@ try {
    if (dinghy.state === 'aboard') cameraRig.row(dinghy.heading);
    if (dinghy.state === 'ashore') followPlayer();
   }
-  cameraRig.update(forward, right, dt, dinghy.heading);
-  troutPopulation.update(dt, conditions);
+  cameraRig.update(followedFish ? 0 : forward, followedFish ? 0 : right, dt, dinghy.heading);
+  fishPopulation.update(dt, conditions);
   wildlife.update(conditions, walker.position, dt, cameraRig.isOverview, troutPopulation.readRise());
   lochAudio.update(conditions, walker.position, cameraRig.isOverview, dinghy.state === 'aboard');
   if (!catchLog.isOpen) fishing.update(dt, cameraRig.yaw);
+  poseAngler(dinghy,fishing);
   fishingControls.update();
   updateDinghyControls();
   const sample = updateUnderwater(dt);
   updateResidentTrout(sample, fishing.residentOnLine, conditions.weather.visibility);
-  updateFishDebug?.(walker.position, fishing.baitPosition);
-  const viewCamera = isUnderwater ? underwater.camera : camera;
-  atmosphere.update(conditions, viewCamera.position, dt, isUnderwater);
-  renderer.clippingPlanes = isUnderwater ? underwater.clippingPlanes : surfaceClipping;
+  updateResidentPerch(sample, fishing.residentOnLine, conditions.weather.visibility);
+  const charScale = sample && !watching ? 1 + .66 * T.MathUtils.smoothstep(underwater.camera.position.distanceTo(sample), 22, 64) : 1;
+  updateResidentChar(sample, fishing.residentOnLine, conditions.weather.visibility, charScale);
+  fishDebug?.update(walker.position, fishing.baitPosition, fishing.residentOnLine);
+  const cutaway = isUnderwater && !watching;
+  const viewCamera = watching ? fishFollowView.camera : cutaway ? underwater.camera : camera;
+  atmosphere.update(conditions, viewCamera.position, dt, cutaway, watching, walker.position, cameraRig.isOverview);
+  renderer.shadowMap.needsUpdate = atmosphere.shadowsActive;
+  // Keep the whole shoreline legible from the elevated map camera.
+  if (cameraRig.isOverview && !watching) scene.fog.density *= .46;
+  renderer.clippingPlanes = cutaway ? underwater.clippingPlanes : surfaceClipping;
+  landing.update(viewCamera);
+  renderer.info.reset();
+  renderReflection(renderer, camera, qualities[qualityIndex], !cutaway && !watching && !cameraRig.isOverview);
  renderer.render(scene,viewCamera);frames++;if(now-report>=1000){$('#stats').textContent=Math.round(frames*1000/(now-report))+' fps · '+renderer.info.render.calls+' draws';frames=0;report=now;}
  });$('#loading').remove();
 } catch(e){console.error(e);$('#loading').textContent='Stillwater could not start: '+e.message}

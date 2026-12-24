@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stillwater · Bothy and jetty</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#102b2d;color:#faf5e6;font:16px/1.45 system-ui,sans-serif}
+main{width:min(94%,1280px,max(720px,calc((100svh - 225px)*1.7778)));margin:2.5vh auto}header,nav,footer{display:flex;align-items:center;flex-wrap:wrap;gap:.6rem}
+header,footer{justify-content:space-between}h1{font:normal clamp(1.6rem,4vw,2.6rem) Georgia,serif;margin:0}
+small,p,footer{color:#bdd3cd}button,a{font:inherit;color:inherit}button{cursor:pointer;border-radius:2em;padding:.35em .95em;background:transparent;border:1px solid #597675}
+button[aria-pressed=true]{background:#efc563;color:#142d2b;border-color:#efc563}
+figure{margin:1rem 0;position:relative;overflow:hidden;aspect-ratio:16/9;border-radius:.6rem;--cut:40%}
+img{width:100%;position:absolute;inset:0}#before{clip-path:inset(0 calc(100% - var(--cut)) 0 0)}
+#divider{position:absolute;left:var(--cut);height:100%;width:2px;background:#faf5e6;box-shadow:0 0 6px #102b2d}
+#divider:after{content:'↔';position:absolute;top:50%;transform:translate(-50%,-50%);padding:.2em .5em;border-radius:2em;background:#faf5e6;color:#102b2d;font-size:1.3em}
+input{opacity:0;position:absolute;inset:0;margin:0;width:100%;height:100%;cursor:ew-resize}
+figure:focus-within{outline:2px solid #efc563}p{margin:.8rem 0}
+aside{position:absolute;bottom:3%;padding:.25em .7em;background:#102b2dd9;border-radius:.3rem;font-size:.85em}
+#left{left:2%}#right{right:2%}footer{font-size:.9rem}a{color:#efc563}
+@media(max-width:750px){body{font-size:14px}nav{gap:.35rem}button{padding:.3em .65em}}
+</style>
+<main>
+<header><h1>The bothy and jetty</h1><small>Stages 1–2 · Clear · Auto · 1280 × 720</small></header>
+<p>Drag left to reveal the new landing, or use the arrow keys. Views are at 08:00 except Evening at 18:40.</p>
+<nav aria-label="Viewpoint">
+<button data-view="entrance">Doorway</button>
+<button data-view="planks">Deck</button>
+<button data-view="corner">Bothy corner</button>
+<button data-view="moored">Moored</button>
+<button data-view="side">Alongside</button>
+<button data-view="start">Jetty start</button>
+<button data-view="home">Approach</button>
+<button data-view="lamp">Evening</button>
+</nav>
+<figure>
+<img id="after" src="entrance-study.png" alt="New landing">
+<img id="before" src="entrance-baseline.png" alt="Previous landing">
+<div id="divider"></div><aside id="left">Before</aside><aside id="right">After</aside>
+<input type="range" min="0" max="100" value="40" aria-label="Percentage showing the previous view">
+</figure>
+<footer><span id="note" aria-live="polite"></span>
+<nav aria-label="More views"><a href="wall-study.png">Side wall and roof</a><a href="../../index.html">Play Stillwater</a></nav></footer>
+</main>
+<script>
+const notes={
+  "entrance": "Follow the cut stone into the recessed doorway and window.",
+  "planks": "Look across the paired boards and the cut ends of the piles.",
+  "corner": "Compare the roof edge, slate courses and corner stones.",
+  "moored": "Check the clear boarding gap and the rails from the boat.",
+  "side": "Look below the deck for bearers, braces and bolt heads.",
+  "start": "Check the landing from the original starting view.",
+  "home": "Compare the roof and pier silhouettes and their reflections.",
+  "lamp": "The original lantern illuminates the new masonry and door recess."
+};
+const select=s=>document.querySelector(s);
+const range=select('input');
+range.oninput=()=>{
+ select('figure').style.setProperty('--cut',range.value+'%');
+ select('#left').hidden=range.valueAsNumber<14;
+ select('#right').hidden=range.valueAsNumber>86;
+};
+const buttons=document.querySelectorAll('button');
+for (const button of buttons) button.onclick=()=>{
+ const view=button.dataset.view;
+ for (const b of buttons) b.setAttribute('aria-pressed',String(b===button));
+ select('#before').src=view+'-baseline.png';
+ select('#after').src=view+'-study.png';
+ select('#note').textContent=notes[view];
+};
+buttons[0].click();
+</script>
+</html>

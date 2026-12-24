@@ -1,8 +1,8 @@
 # The bothy landing
 
-Open [landing.blend](landing.blend) to inspect the ten meshes in vertex colour mode. The source layout separates the models for editing. [src/landing.js](../../src/landing.js) places them by mesh name and local origin. Keep transforms applied to the mesh when resizing or rotating. Preserve the jetty origin at the centre of the first plank and the bothy origin at ground level.
+Open [landing.blend](landing.blend) to inspect the fourteen meshes in vertex colour mode. The source layout separates the models for editing. [src/landing.js](../../src/landing.js) places them by mesh name and local origin. Keep transforms applied to the mesh when resizing or rotating. Preserve the jetty origin at the centre of the first plank and the bothy origin at ground level.
 
-[landing.py](landing.py) builds the library from scratch. Running this command from the repository root **overwrites the blend and GLB**. Save manual edits separately first.
+[landing.py](landing.py) builds the library from scratch. Running this command from the repository root **overwrites the Blend, GLB and two surface maps**. Save manual edits separately first.
 
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender -b --python-exit-code 1 -P art/blender/landing.py
@@ -10,11 +10,15 @@ node tests/landing.mjs
 node tests/scene.mjs
 ```
 
+[Landing structures](landing_structures.py) generates the bothy and pier. Their first UV set follows the surface in metres. The second stores a material code and piece seed. Preserve both sets and the Tint attribute. [Landing maps](landing_maps.py) uses Blender’s bundled NumPy to generate two seamless 512 × 512 PNGs. These are linear data with normal XY in red and green, tonal variation in blue and roughness in alpha. Leave alpha intact and disable colour conversion. The runtime reads them in [landing-material.js](../../src/landing-material.js). No Blender installation is needed to play.
+
+[Review stages 3 and 4](../../docs/landing/weather/index.html). Keep the local pivots of Bothy and Jetty identical across their base, Mid and Far meshes. Finish 11 identifies lantern glass. The GLB is 7.20 MB and the two maps total 1.45 MB. The original kit figures below are historical.
+
 For manual changes export the whole library as glTF Binary to `assets/environment/landing.glb` with vertex colours and materials. Keep one mesh and material per named asset. The local Three.js r170 GLTFLoader and BufferGeometryUtils use relative imports and the [Three.js licence](../../assets/vendor/THREE-LICENSE.txt).
 
 Compare the [original](../../docs/landing/before.png) and [updated](../../docs/landing/after.png) jetty views. The initial desktop Chrome checks recorded 60 fps in both samples, 106 to 71 draws and 324,576 to 433,396 rendered triangles. These are individual startup views with moving wildlife. The full kit adds 109,488 triangles including repeated instances and uses a 2.83 MB GLB. Mobile performance remains unverified.
 
-Use `?simpleLanding` for the procedural comparison. The procedural models also cover loading, asset failures and camera distances of 160 m or more. The change of detail is abrupt. The rest of the loch retains its original scenery.
+Use `?simpleLanding` for the procedural comparison. The procedural models also cover loading and asset failures. Once loaded, the bothy and jetty each use three levels of detail with separate approach and retreat distances.
 
 ## Headlands and woodland
 
@@ -69,3 +73,27 @@ node tests/fish.mjs
 ```
 
 In Chrome, open [Fish debug](http://127.0.0.1:8011/?fishDebug=1), choose each population and enter ID 1. Orbit and zoom to check both flanks, eyes and tail movement. Check that the line meets the lip when landing a fish. Blocking fish.glb and reloading should restore the procedural models.
+
+## Reedbank shelf
+
+[Blender library](reedbank.blend) · [Generator](reedbank.py) · [Cutaway](../../docs/reedbank/shelf.png)
+
+Run `/Applications/Blender.app/Contents/MacOS/Blender -b -P art/blender/reedbank.py` from the project root to rebuild the Blender file and `assets/environment/reedbank.glb`. This overwrites manual edits. Keep the local origins and vertex colours of Granite, Cobble, Slab, Pebble, Roots, Sedge, Grass and Bloom. The [shelf placement code](../../src/reed-shelf.js) uses the geometry independently of the Blender display layout.
+
+## Rocky shelves
+
+[Blender library](rocky-shelf.blend) · [Generator](rocky-shelf.py) · [Island cutaway](../../docs/rocky-shelf/island.png)
+
+Run `/Applications/Blender.app/Contents/MacOS/Blender -b -P art/blender/rocky-shelf.py` to regenerate the Blender source and `assets/environment/rocky-shelf.glb`. This replaces manual edits. Preserve the vertex colours and local origins for SplitGranite, CleavedSlab, TumbledBlock, Windfall and Snag. Each branch extends along local positive X from its buried end. [Shelf placement](../../src/rocky-shelf.js) uses each mesh independently of the display layout.
+
+Run `node tests/rocky-shelf.mjs` to check placement and the depth reading over the rocks. The fishing rig, fish habitat, fish-follow camera and depth ticks sample the upper surfaces of the larger pieces. Small chips serve as ground detail. The foreground cut follows the underlying slope.
+
+## Sheltered bay
+
+[Blender library](sheltered-bay.blend) · [Generator](sheltered-bay.py) · [Evening survey](../../docs/sheltered-bay/dusk.png)
+
+Run `/Applications/Blender.app/Contents/MacOS/Blender -b --python-exit-code 1 -P art/blender/sheltered-bay.py` to rebuild the Blender file and `assets/environment/sheltered-bay.glb`. This replaces manual edits. Preserve the root origins and vertex colours for Pondweed0, Pondweed1, Rosette and Ribbon. Shale is centred on the bed. [Bay placement](../../src/sheltered-bay.js) sets the height and heading of each instance and bends the shoots above their roots.
+
+## Loch woodland and ground cover
+
+Run `blender -b -P art/blender/woodland.py` from the repository root to regenerate `assets/environment/woodland.glb`. The six root-local trees have matching Mid and Far meshes built from the same boughs. Keep the names ScotsPine0–2 and SilverBirch0–2 with those suffixes. The first UV coordinate flags foliage and the exported second coordinate identifies birch flexibility. The bank uses Tussock, Sedge, Bracken, Ling, Sapling and Litter. Object offsets are for display only. See the [woodland review](../../docs/VEGETATION-PLAN.md).

@@ -1,3 +1,5 @@
+import { rockyWeight } from './rocky-shelf.js';
+import { bayWeight, reedbankWeight } from './reedbank-light.js';
 import {
  BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, MathUtils, Mesh,
  PerspectiveCamera, Plane, ShaderMaterial, Vector3,
@@ -30,6 +32,9 @@ function createWaterSection(scene, water) {
  const mesh = new Mesh(geometry, new ShaderMaterial({
   transparent: true, depthWrite: false, side: DoubleSide, forceSinglePass: true,
   uniforms: {
+   baySection: water.uniforms.baySection,
+   deepSection: water.uniforms.deepSection,
+   reedSection: water.uniforms.reedSection,
    shallow: { value: new Color('#337a71') }, deep: { value: new Color('#184b57') },
    sediment: { value: new Color('#3b524a') },
    light: water.uniforms.ambientLight, rain: water.uniforms.precipitation,
@@ -47,8 +52,9 @@ function createWaterSection(scene, water) {
    }
   `,
   fragmentShader: `
+   uniform vec4 reedSection, deepSection;
    uniform vec3 shallow, deep, sediment;
-   uniform float light, rain, time;
+   uniform float light, rain, time, baySection;
    varying float waterDepth, along, soilDepth, elevation;
    void main() {
     float distanceFade = 1. - exp(-max(0., waterDepth) * .105);
@@ -56,8 +62,12 @@ function createWaterSection(scene, water) {
     tint *= .27 + .78 * light;
     float ripple = .71 + .29 * sin(along * 2.3 + time * 1.4);
     float lip = 1. - smoothstep(.0, max(.08, fwidth(waterDepth) * 1.6), waterDepth);
-    tint += vec3(.20, .33, .31) * lip * light * ripple;
+    tint += vec3(.20, .33, .31) * lip * light * ripple * (1. - .7 * reedSection.w);
     float opacity = mix(.31 + .10 * rain, .80, distanceFade) + lip * .10;
+    opacity = mix(opacity, .08 + .19 * distanceFade + .13 * rain + lip * .14, reedSection.w);
+    tint = mix(tint, vec3(.012,.058,.078)*(.26+.79*light),deepSection.w);
+    opacity = mix(opacity,.12 + .07*rain,deepSection.w);
+    tint = mix(tint,vec3(.051,.093,.055)*(.24+.80*light),baySection);
     if (soilDepth > 0.) {
      float layers = .91 + .06 * sin(elevation * 2. + sin(along * .38))
         + .03 * sin(elevation * 5.9 - along * .91);
@@ -80,7 +90,7 @@ function createWaterSection(scene, water) {
  return { mesh, positions, depths, soil };
 }
 
-export function createUnderwaterView(scene, groundHeight, water) {
+export function createUnderwaterView(scene, groundHeight, water, bedHeight = groundHeight) {
  const camera = new PerspectiveCamera(fieldOfView, 1, .1, 2400);
  const section = createWaterSection(scene, water);
  const normal = new Vector3(), right = new Vector3();
@@ -113,7 +123,7 @@ export function createUnderwaterView(scene, groundHeight, water) {
  }
 
  function waterDepth(x, z) {
-  return withinWaterMesh(x, z) ? Math.max(0, water.renderedHeight(x, z) - groundHeight(x, z)) : 0;
+  return withinWaterMesh(x, z) ? Math.max(0, water.renderedHeight(x, z) - bedHeight(x, z)) : 0;
  }
 
  function survey(centre, angler, dt, heading, aim) {
@@ -155,7 +165,7 @@ export function createUnderwaterView(scene, groundHeight, water) {
 
  function frame(subject, angler, dt, bearing, surveying, bottomRig = false) {
   const { x, z } = subject;
-  const bed = groundHeight(x, z);
+  const bed = bedHeight(x, z);
   depth = waterDepth(x, z);
   hasWater = Number.isFinite(depth) && depth >= .08;
   const surface = hasWater ? bed + depth : angler.y;
@@ -171,22 +181,37 @@ export function createUnderwaterView(scene, groundHeight, water) {
   turn = lerp(turn, aimTurn, blend);
   zoom = lerp(zoom, aimZoom, blend);
   const close = surveying ? 0 : 1 - smoothstep(zoom, closeZoom, .93);
-  const angle = castYaw + Math.PI / 2 + lerp(.12, .90, 1 - smoothstep(aspect, .43, 1.25)) + turn;
+  const mix = hasWater && water.bedField?.sample(x,z);
+  const rock = mix ? mix.rock : hasWater ? rockyWeight(x,z) : 0;
+  const sheltered = mix ? mix.mud : hasWater ? bayWeight(x,z) : 0;
+  water.uniforms.baySection.value = sheltered;
+  const sand = mix ? mix.sand : hasWater ? reedbankWeight(x,z) : 0;
+  const shelf = Math.min(1,sheltered+(sand+rock)*smoothstep(aspect,.65,1.45));
+  // Fit the underlying slope continuously while the depth tick tracks
+  // individual block tops and branches under the hull or bait.
+  const groundDepth = hasWater ? surface - groundHeight(x,z) : 0;
+  const deep = mix ? mix.deep : smoothstep(groundDepth,13,22);
+  const frameDepth = groundDepth;
+  const fromBank = smoothstep(angler.y - surface, .35, .9);
+  const orbitOffset = lerp(.12, .90, 1 - smoothstep(aspect, .43, 1.25));
+  const angle = castYaw + Math.PI / 2 + orbitOffset + turn + lerp(lerp(-.32, .18, fromBank), -.12, rock) * shelf * (1-sheltered);
   normal.set(-Math.sin(angle), 0, -Math.cos(angle));
   right.set(-normal.z, 0, normal.x);
   midpoint.lerpVectors(angler, subject, lerp(.50, .94, close));
   const span = Math.abs((x - angler.x) * right.x + (z - angler.z) * right.z);
-  const above = Math.max(2.8, angler.y - surface + 3);
-  const padding = surveying ? 8.8 : 5.4;
-  const surveyHeight = Math.max((span + padding) / (.85 * aspect), (depth + above) / .76, 7);
+  const above = Math.max(2.8, angler.y - surface + 3) - .78 * shelf;
+  const padding = surveying ? 8.8 - shelf * 1.8 : 5.4;
+  const surveyHeight = Math.max((span + padding) / (.85 * aspect), (frameDepth + above) / (.76 - .065 * rock - .066 * deep), 7 - shelf * 1.6);
   let height = surveyHeight * (surveying ? Math.max(surveyZoom, zoom) : zoom);
   // Leave room for the depth scale and use more of the frame for deeper water.
-  midpoint.addScaledVector(right, height * aspect * lerp(.025, .065, close));
-  const waterline = hasWater ? lerp(.38, .26, smoothstep(depth, 4, 22)) : .59;
+  const basinOffset = deep * (1-close) * (surveying ? .084 : .047);
+  const shelfOffset = surveying ? (.135 - .026 * rock) * shelf : 0;
+  midpoint.addScaledVector(right, height * aspect * (lerp(.025, .065, close) + basinOffset + shelfOffset));
+  const waterline = hasWater ? lerp(.38, .26, smoothstep(frameDepth, 4, 22)) - .032*rock - .056*deep - .052*sheltered : .59;
   // Survey zoom may change the perspective, but it always fits the hull and sampled bed.
   for (let attempt = 0; ; attempt++) {
    const distance = Math.max(4.4, height / (2 * halfField));
-   midpoint.y = surface + clamp(.56 + height * .04, .80, 2.4);
+   midpoint.y = surface + lerp(clamp(.56 + height * .04, .80, 2.4), .11 + .12 * fromBank + .07 * water.uniforms.precipitation.value, Math.min(1,shelf+deep));
    camera.position.copy(midpoint).addScaledVector(normal, -distance);
    camera.lookAt(midpoint);
    camera.aspect = aspect;
@@ -206,17 +231,43 @@ export function createUnderwaterView(scene, groundHeight, water) {
    if (!surveying || attempt >= 4) break;
    headPoint.set(angler.x, angler.y + 2.1, angler.z).project(camera);
    bedPoint.set(x, hasWater ? bed : angler.y, z).project(camera);
-   if (headPoint.z < 1 && bedPoint.z < 1 && headPoint.y < .85 && bedPoint.y > -.83
-       && Math.abs(headPoint.x) < .80 && Math.abs(bedPoint.x) < .80) break;
-   height *= 1.25;
+   // Scale by the measured overflow to avoid stepping between zoom levels
+   // when the bed crosses a framing limit during a continuous row.
+   const line = 1-2*waterline;
+   const fit = Math.max((headPoint.y-line)/(.85-line),(line-bedPoint.y)/(line+.83),
+    Math.abs(headPoint.x)/.80,Math.abs(bedPoint.x)/.80);
+   if (headPoint.z >= 1 || bedPoint.z >= 1) height *= 1.25;
+   else if (fit > 1.0001) height *= fit;
+   else break;
   }
 
-  const cut = Math.max(normal.dot(camera.position) + .55, Math.min(normal.dot(angler), normal.dot(subject)) - 2.7);
+  // Move the foreground edge towards the eye until the centre of the
+  // visible slope fills the frame. Use the same plane for clipping and soil.
+  const eye = normal.dot(camera.position);
+  const front = Math.min(normal.dot(angler), normal.dot(subject));
+  const ordinaryCut = Math.max(eye + .55, front - 2.7);
+  let cut = ordinaryCut;
+  if (shelf > 0 && front > eye + 1.1) {
+   const range = front - eye;
+   let reach = range * .50;
+   for (let i = 0; i < 4; i++) {
+    const floor = groundHeight(camera.position.x + normal.x * reach, camera.position.z + normal.z * reach);
+    // Aim just below the bottom of the view, retaining room for waves.
+    const downward = Math.max(.2, 1.56 - camera.projectionMatrix.elements[9]);
+    const fit = (camera.position.y - floor) / (halfField * downward);
+    reach = lerp(reach, clamp(fit, range * .19, range * .48), .68);
+   }
+   cut = lerp(ordinaryCut, eye + Math.min(lerp(reach, Math.max(range*.32,range-8.1),rock), range - .55), shelf);
+  }
+  // Pull the deep section forward so the near silt hides the soil band.
+  cut = lerp(cut, Math.max(eye + .55, front - (front-eye)*.44), deep);
+  water.uniforms.deepSection.value.set(x,z,normal.dot(subject),deep);
   plane.constant = -cut;
+  water.uniforms.reedSection.value.set(normal.x, normal.z, Math.max(cut, front - 4.4 - 3.7*rock), Math.min(1,Math.max(shelf,rock)+deep));
   // Start the opaque surface behind the tackle so a near-surface fish remains visible.
   water.uniforms.cutDirection.value.copy(normal);
   const waterWindow = surveying && hasWater ? clamp(10 + depth * .32, 10, 22) : .8;
-  water.uniforms.cutBoundary.value = Math.max(normal.dot(angler), normal.dot(subject)) + waterWindow;
+  water.uniforms.cutBoundary.value = Math.max(normal.dot(angler), normal.dot(subject)) + lerp(waterWindow, .45, Math.min(1,shelf+deep));
   const sectionWidth = height * aspect * 1.13;
   const cutOffset = cut - normal.dot(midpoint);
   const cutX = midpoint.x + normal.x * cutOffset;
@@ -259,7 +310,13 @@ export function createUnderwaterView(scene, groundHeight, water) {
   get scaleX() { return scaleX; },
   get scaleTop() { return scaleTop; },
   get scaleBottom() { return scaleBottom; },
-  setVisible(visible) { section.mesh.visible = visible; },
+  setVisible(visible) {
+   section.mesh.visible = visible;
+   if (!visible) {
+    water.uniforms.reedSection.value.w = water.uniforms.deepSection.value.w = 0;
+    water.uniforms.baySection.value = 0;
+   }
+  },
   orbit(dx) { aimTurn = clamp(aimTurn - dx * .004, -.52, .52); },
   scaleZoom(factor) { aimZoom = clamp(aimZoom * factor, mode === true ? surveyZoom : closeZoom, farZoom); },
  };

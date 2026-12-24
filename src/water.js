@@ -10,11 +10,18 @@ export function createWater(scene){
   sun: { value: new T.Vector3(-.45, .5, .3).normalize() }, sunColor: { value: new T.Color('#fff0c8') },
   sunStrength: { value: 1 }, ambientLight: { value: 1 },
   precipitation: { value: 0 }, fineRainRipples: { value: true },
+  shoreMap: {value:null}, shoreBounds: {value:new T.Vector4()},
+  wakePulses: {value:Array.from({length:8},()=>new T.Vector4(0,0,0,0))},
+  hullFlow: {value:new T.Vector4(0,0,0,0)},
+  wakeActive: {value:false},
   bedMap: {value:null}, bedSize: {value:new T.Vector2()},
   reflectionMap: {value:null}, reflectionMatrix: {value:new T.Matrix4()},
   reflectScene: {value:false},
   sunProjection: {value:new T.Matrix4()}, sunDepth: {value:null}, shadeStrength: {value:0},
-  cutaway: { value: false },
+  scatterMap: { value:null }, scatterBounds: { value:new T.Vector4(0,0,0,0) },
+  bayMap: { value:null }, baySection: { value:0 },
+  shelfMap: { value: null }, stoneContact: { value: null }, hasStoneContact: { value: false },
+  cutaway: { value: false }, deepSection: { value: new T.Vector4(0,0,0,0) }, reedSection: { value: new T.Vector4() },
   cutDirection: { value: new T.Vector3() }, cutBoundary: { value: 0 },
  };
  const material=new T.ShaderMaterial({uniforms,fog:true,clipping:true,side:T.DoubleSide,vertexShader:`
@@ -61,7 +68,9 @@ export function createWater(scene){
  #include <clipping_planes_pars_fragment>
  uniform float time, wind, sunStrength, ambientLight, precipitation, cutBoundary;
  uniform bool fineRainRipples, cutaway, reflectScene;
- uniform sampler2D bedMap, reflectionMap;
+ uniform sampler2D bedMap, reflectionMap, shoreMap;
+ uniform vec4 shoreBounds, wakePulses[8], hullFlow;
+ uniform bool wakeActive;
  uniform vec2 bedSize;
  uniform mat4 reflectionMatrix;
  uniform vec3 sky, sun, sunColor, cutDirection;
@@ -108,6 +117,50 @@ export function createWater(scene){
   float micro = (1.-smoothstep(.025,.21,pixel))*crest;
   wave += vec2(.82,-.5)*micro;
   vec2 slope = vNormal.xz + (.012+.018*wind) * detail * (wave + swell*.58);
+  // Bend the reflection along the moving shoulders without changing buoyancy.
+  vec2 relative = p-hullFlow.xy;
+  if (abs(hullFlow.w)>.45 && dot(relative,relative)<12.) {
+   vec2 forward = vec2(-cos(hullFlow.z),sin(hullFlow.z))*sign(hullFlow.w);
+   vec2 across = vec2(-forward.y,forward.x);
+   float along = (1.92-dot(relative,forward))/3.72;
+   float side = dot(relative,across);
+   float ridge = abs(side)-(.22+.80*sin(along*2.87)+.21*along);
+   float envelope = smoothstep(-.04,.19,along)*(1.-smoothstep(.78,1.12,along));
+   float force = smoothstep(.45,2.4,abs(hullFlow.w))*envelope*detail;
+   slope += across*sign(side)*.14*force*sin(13.*ridge)*exp(-8.*ridge*ridge);
+  }
+  // Follow the bank (including the island) rather than a fixed wind axis.
+  float wash = 0., trough = 0.;
+  if (depth < 3.5 && detail > 0.) {
+   vec2 uv = (p-shoreBounds.xy)/shoreBounds.zw;
+   vec3 margin = texture2D(shoreMap,uv).rgb;
+   float distanceIn = margin.r*16.;
+   float near = (1.-smoothstep(2.,9.,distanceIn))*(1.-smoothstep(1.2,3.5,depth))*detail;
+   vec2 texel = 1./vec2(textureSize(shoreMap,0));
+   vec2 inland = vec2(texture2D(shoreMap,uv-vec2(texel.x,0.)).r-texture2D(shoreMap,uv+vec2(texel.x,0.)).r,
+                      texture2D(shoreMap,uv-vec2(0.,texel.y)).r-texture2D(shoreMap,uv+vec2(0.,texel.y)).r);
+   inland /= max(.04,length(inland));
+   float energy = (.52+.36*wind)*(1.-.70*margin.b);
+   float broken = sin(dot(p,vec2(1.3,.92))+.52*swell)*cos(p.y*1.8-.56*time);
+   float phase = 3.1*distanceIn + 2.7*time + .75*sin(p.x*.92+p.y*.73) + .46*swell;
+   float front = cos(phase + .42*broken);
+   float ridge = pow(max(front,0.),10.);
+   float flecks = smoothstep(-.76,.6,broken+.36*wave.y-.24*margin.g);
+   float lap = 1.-smoothstep(.01,.09+.09*energy+.05*swell,depth);
+   float arrival = 0.;
+   if (wakeActive && near > 0.) {
+    for (int i=0;i<8;i++) {
+     vec4 pulse = wakePulses[i];
+     float age = time-pulse.z;
+     float delta = length(p-pulse.xy)-1.55*age;
+     arrival = max(arrival,pulse.w*(1.-smoothstep(.06,.48,abs(delta)))*(1.-smoothstep(2.,5.,age)));
+    }
+   }
+   slope += inland*near*(energy*(.065*sin(phase)+.035*ridge)+.11*arrival);
+   wash = near*(energy*(ridge*(.24+.76*flecks)+lap*(.27+.55*front+.22*broken))+
+                arrival*(.52+.64*lap)*(.45+.55*flecks));
+   trough = near*energy*(1.-front)*.055;
+  }
   vec3 normal = normalize(vec3(slope.x,1.,slope.y));
   vec3 view = normalize(cameraPosition-world);
   float fresnel = pow(1.-clamp(dot(normal,view),0.,1.),3.);
@@ -139,9 +192,8 @@ export function createWater(scene){
    vec3 bed = mix(vec3(.29,.23,.135),vec3(.115,.116,.081),stone*seed.x);
    bed *= .87+.26*sand;
    color = mix(color,bed*ambientLight,(1.-smoothstep(0.,1.7,depth))*detail*.57);
-   float wash = 1.-smoothstep(.005,.065+.036*swell+.033*seed.y,depth);
-   color += vec3(.16,.19,.15)*ambientLight*wash*detail*(.58+.37*wave.y);
   }
+  color = color*(1.-trough) + vec3(.28,.35,.32)*ambientLight*max(0.,wash);
   if (precipitation > 0.){
    float footprint = max(length(dFdx(p)), length(dFdy(p)));
    float fade = (1. - smoothstep(.038, .19, footprint)) *

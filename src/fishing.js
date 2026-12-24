@@ -717,6 +717,7 @@ export function createFishing(scene, world, groundHeight, water, population, onC
   if (state === 'swing' && age >= swingTime) startFlight();
   bait.visible = sinker.visible = false;
   const bottom = rig === 'bottom';
+  line.material.color.setHex(bottom && water.uniforms.deepSection.value.w > 0 ? 0xacc5c5 : 0x354f50);
   hookBait.renderOrder = leader.renderOrder = line.renderOrder = bottom ? 5 : 0;
   if (bottom) updateBottom(dt);
   else updateFloat(dt);

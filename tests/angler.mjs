@@ -43,9 +43,10 @@ assert.ok(dinghy.board());
 walker.stop();
 for(let i=0;i<45;i++) step();
 assert.equal(dinghy.state,'aboard');
-for(let i=0;i<140;i++) step(1);
-let submerged=false, lifted=false;
-for(let frame=0;frame<120;frame++){
+// Get both rowlocks clear of the jetty before checking the full stroke.
+for(let i=0;i<260;i++) step(1);
+let submerged=false, lifted=false, squared=false, feathered=false;
+for(let frame=0;frame<132;frame++){
  step(1);
  for(let i=0;i<2;i++){
   const side=i?1:-1;
@@ -58,9 +59,11 @@ for(let frame=0;frame<120;frame++){
   const offset=blade.y-water.renderedHeight(blade.x,blade.z);
   submerged ||= offset<0;
   lifted ||= offset>.2;
+  squared ||= offset<-.1 && Math.abs(oars[i].rotation.z)>1.4;
+  feathered ||= offset>.2 && Math.abs(oars[i].rotation.z)<.05;
  }
 }
-assert.ok(lifted && submerged);
+assert.ok(lifted && submerged && squared && feathered);
 for(let i=0;i<210;i++) step();
 assert.ok(dinghy.dropAnchor());
 for(let i=0;i<60;i++) step();

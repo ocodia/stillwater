@@ -10,10 +10,12 @@ export function createAtmosphere(scene, water, hut) {
  scene.fog = fog;
  const background = scene.background;
  const shallowWater = new Color('#376469'), deepWater = new Color('#204751');
+ const weedWater = new Color('#465c39');
  const underwaterLight = new Color('#9fc8c5');
  const sun = new DirectionalLight();
  const hemisphere = new HemisphereLight(0xffffff, '#858272');
- const lantern = new PointLight('#ffad53',0,9,2);
+ const lantern = new PointLight('#ffb264',0,9,2);
+ const lanternPeak=5.4;
  if (hut) {
   lantern.position.copy(hut).add(new Vector3(-4.1,1.85,-1.7));
   scene.add(lantern);
@@ -103,6 +105,7 @@ export function createAtmosphere(scene, water, hut) {
  const rain = createRain(scene);
 
  return {
+  get lampGlow() { return lantern.intensity/lanternPeak; },
   get shadowsActive() { return sun.castShadow; },
   setQuality(quality) {
    eco = quality === 'Eco';
@@ -126,7 +129,7 @@ export function createAtmosphere(scene, water, hut) {
    fog.color.copy(state.fog);
    fog.density = state.fogDensity;
    const daylight = MathUtils.smoothstep(state.sunDirection.y, .015, .23);
-   lantern.intensity = 9*(1-daylight);
+   lantern.intensity = lanternPeak*(1-daylight);
    sun.target.position.copy(focus);
    sun.position.copy(focus).addScaledVector(state.sunDirection,110);
    shadow.radius = 2.1 + cloudCover*1.3;
@@ -141,7 +144,8 @@ export function createAtmosphere(scene, water, hut) {
    scene.background = submerged ? fog.color : background;
    if (submerged) {
     const depth = MathUtils.smoothstep(-cameraPosition.y, 2, 26);
-    fog.color.copy(shallowWater).lerp(deepWater, depth).multiplyScalar(.32 + .68 * state.waterLight);
+    const mud = water.bedField?.sample(cameraPosition.x,cameraPosition.z).mud ?? 0;
+    fog.color.copy(shallowWater).lerp(weedWater,mud).lerp(deepWater, depth).multiplyScalar(.32 + .68 * state.waterLight);
     fog.density = .045 + .047 * (1 - state.weather.visibility) + .024 * depth;
     sun.intensity *= .46 - .25 * depth;
     hemisphere.color.lerp(underwaterLight, .43);

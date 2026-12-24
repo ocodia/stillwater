@@ -1,14 +1,37 @@
 # Stillwater · Loch bed art plan
 
-**Proposed visual pass for v0.7.5.** No gameplay or release change. The first deliverable is one playable Reedbank scene that matches the upper-left study in [Underwater fishing scenes](../reference/concepts/underwater-fishing-scenes.png). Use it to settle the camera, light and scale of the stones before dressing the wider loch.
+**Reedbank first pass in v0.7.5.** The shelf beside the bothy has a terrain-aware cutaway, warm sand, graded gravel, chipped stones, sedge and rooted lily pads. Compare the upper-left panel with the same 2.4 m survey [before](reedbank/before.png), [after](reedbank/shelf.png) and [after turning towards the perch](reedbank/perch.png). These captures use the dinghy at 258 m E, 64 m S, heading zero, in clear morning light at 1280 × 720.
+
+**Rocky shelves in v0.7.5.** Compare the top-right study with the island’s west shelf [before](rocky-shelf/before.png) and [after](rocky-shelf/island.png). Position the dinghy at X −25 m, Z −120 m, heading zero, in clear morning light. The full survey shows the broken granite wall, forked limb and scattered blocks across the slope. The [bottom rig check](rocky-shelf/rig.png) shows the bait just above a block at X −20 m, Z −120 m. There are two island sites and five headland sites.
+
+**Deep basin in v0.7.5.** Compare the bottom-left study with the [24 m survey](deep-basin/survey.png) and the [bottom rig](deep-basin/rig.png). Row west from the jetty to X 143 m, Z 47 m and turn the bow south (heading about 1.45 radians). Use the default zoom in clear morning light at 1280 × 720. The weight sits between the granite shoulders when the bait reaches its 0.4 m clearance limit. For the [deeper char shelf](deep-basin/char.png), continue west to X 108 m, Z 47 m at heading zero.
+
+**Sheltered bay in v0.7.5.** Compare the lower-right study with the [original view at 17:00](sheltered-bay/before.png), [evening survey at 17:16](sheltered-bay/dusk.png) and [anchored view at noon](sheltered-bay/noon.png). Position the dinghy off the northwest reeds at X −165.8 m, Z −376 m, heading 1.30 radians, roughly south-southwest. Use Clear and default zoom at 1280 × 720. The survey looks between two stands of pondweed. A [short float cast](sheltered-bay/cast.png) reaches a second gap farther along the muddy margin. Solar elevation controls the warm tint and the tips sway while their roots remain fixed.
 
 ![Four reference views showing sandy shallows, a rocky drop-off, a deep basin and a planted bay](../reference/concepts/underwater-fishing-scenes.png)
+
+## Whole-loch survey
+
+The [habitat map](loch-bed/habitats.png) shows how the four studies extend across the water. Its colours come from the same samples as the game. It is a development reference. The interactive discovery map remains planned for v0.8.
+
+| Cutaway view | X, Z in metres | What to look for |
+| --- | --- | --- |
+| [Jetty shallows](loch-bed/shallows.png) | 250, 45 | Pale gravel and rooted plants where sand meets mud |
+| [Eastern slope](loch-bed/ledge.png) | 210, 45 | A darker bed, broken blocks and fewer leaves |
+| [Southwest margin](loch-bed/weeds.png) | −152, 358 | Branching pondweed and low rosettes in green water |
+| [Southern basin](loch-bed/silt.png) | −44, 250 | Low granite outcrops, open silt and blue haze |
+
+These views use heading zero, default survey zoom and clear morning light at 1280 × 720. The first two lie on a straight row west from the jetty. The other two show the same assets in areas beyond the original studies.
+
+[The bed field](../src/bed-field.js) uses the rendered terrain at mean water level. It measures slope across 8 m, estimates distance to both shores and samples nearby land in twelve directions on a 48 m radius. Broad irregular patches interrupt the contours. Steeper ground retains exposed granite farther into deep water. Gentle, sheltered margins favour mud and plant growth. Ground colour, light and [placement](../src/loch-bed.js) use the same interpolated proportions.
+
+Large rocks and timber have a permanent depth index once the libraries load. Seeds for finer detail depend only on tile coordinates. Eco omits the smallest loose pebbles. The survey camera fits the underlying slope continuously while the depth scale follows the surface of each obstruction.
 
 ## What makes the reference work
 
 In every panel you can look **across** the bottom. A few large shapes enter at the edges, small stones and plants overlap them, and a second, softer row of silhouettes disappears into the water. The line ends against relatively quiet ground or open water. Even the busiest bay leaves room to watch a fish turn.
 
-In the current build the camera often looks straight into the opaque soil below the cut. At the bothy that can leave just a sliver of visible floor. Over the deep shelf the repeating light pattern is easier to see than the bed itself. In fish follow, stones and weeds are visible close up but the repeated shapes and pale, unshadowed bases stand out.
+Before the Reedbank pass the camera often looked straight into the opaque soil below the cut. At the bothy that can leave just a sliver of visible floor. Over the deep shelf the repeating light pattern used to obscure the bed. In fish follow, stones and weeds are visible close up but the repeated shapes and pale, unshadowed bases stand out.
 
 [Terrain](../src/terrain.js) already provides the bed, depth colour, silt and caustics. [Reedbank](../src/reedbank.js) adds 26 simple stones, 69 clusters of submerged leaves, pads and cattails near the bothy. [Shore traces](../src/perch-shores.js) extend reeds to three stretches of bank. Keep those anchors and the new fish. Spend the first effort on exposing the floor, then on convincing contact with it.
 
@@ -23,7 +46,7 @@ These are visual targets from the sheet. Use existing terrain for each study. Ca
 | **Deep Water · 24 m** | Cool slate silt with a broad, softly lit gravel clearing. Place a few large, low boulders at either side, then smaller, darker outlines behind. Keep a continuous floor visible beneath the sinker. Omit tall plants and bright ripple lines. | Use the char shelf around 108 m E, 47 m S as a repeatable deep check, then find the nearby 24 m contour. Test both survey and Bottom. |
 | **Willow Bay · 5.2 m** | Dark olive-brown mud, sparse embedded chips, broad leaves low in front and tall, finely branched weeds behind. Frame a gap with two unequal stands. At dusk, warm the tips and let the roots disappear into shadow. | Use a sheltered 3–6 m pocket off a northern reed margin. Compare late sun with the same position at noon. |
 
-## Build order
+## Design targets and build order
 
 ### 1. Expose the floor at Reedbank
 
@@ -45,6 +68,8 @@ These are visual targets from the sheet. Use existing terrain for each study. Ca
 **Review gate:** In a still frame the grit, cobbles and main stones read at three scales. In motion the ground stays fixed, the stems meet the pads and the caustics leave the perch markings legible.
 
 ### 3. Extend the same vocabulary around the loch
+
+The [whole-loch survey](#whole-loch-survey) records the implemented pass. The following design targets remain here for comparison.
 
 - Add a seeded placement module using mean depth, local slope, shelter and distance to shore. Blend habitats across boundaries. Use the same patch values for the ground material and prop placement so gravel trails lead out from rock piles and weeds grow out of mud. Keep the art seed separate from fish behaviour and weather.
 - Place large formations first, then broken fragments downhill, then scattered pebbles. Leave irregular stretches bare. Put the most distinctive silhouettes at fixed world positions. Orbiting should reveal their other sides.

@@ -70,7 +70,8 @@ export function fitAngler(library,world) {
   cuff.quaternion.setFromUnitVectors(palm,segment.normalize());
  }
  return function poseAngler(dinghy,fishing) {
-  const seated = MathUtils.clamp(-fishermanBody.position.y/.94,0,1);
+  // The torso moves vertically around the hips during a pull. Keep both feet planted.
+  const seated = dinghy.state === 'aboard' ? 1 : MathUtils.clamp(-fishermanBody.position.y/.94,0,1);
   for (const [i,limb] of limbs.entries()) {
    const {thigh,boot} = limb;
    // Local Y points aft when the hip folds toward the bench.

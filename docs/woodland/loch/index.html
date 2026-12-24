@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stillwater · Woodland around the loch</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#102b2d;color:#faf5e6;font:16px/1.45 system-ui,sans-serif}
+main{width:min(94%,1280px,max(720px,calc((100svh - 225px)*1.7778)));margin:2.5vh auto}header,nav,footer{display:flex;align-items:center;flex-wrap:wrap;gap:.6rem}
+header,footer{justify-content:space-between}h1{font:normal clamp(1.6rem,4vw,2.6rem) Georgia,serif;margin:0}
+small,p,footer{color:#bdd3cd}button,a{font:inherit;color:inherit}button{cursor:pointer;border-radius:2em;padding:.35em .95em;background:transparent;border:1px solid #597675}
+button[aria-pressed=true]{background:#efc563;color:#142d2b;border-color:#efc563}
+figure{margin:1rem 0;position:relative;overflow:hidden;aspect-ratio:16/9;border-radius:.6rem;--cut:40%}
+img{width:100%;position:absolute;inset:0}#before{clip-path:inset(0 calc(100% - var(--cut)) 0 0)}
+#divider{position:absolute;left:var(--cut);height:100%;width:2px;background:#faf5e6;box-shadow:0 0 6px #102b2d}
+#divider:after{content:'↔';position:absolute;top:50%;transform:translate(-50%,-50%);padding:.2em .5em;border-radius:2em;background:#faf5e6;color:#102b2d;font-size:1.3em}
+input{opacity:0;position:absolute;inset:0;margin:0;width:100%;height:100%;cursor:ew-resize}
+figure:focus-within{outline:2px solid #efc563}p{margin:.8rem 0}
+aside{position:absolute;bottom:3%;padding:.25em .7em;background:#102b2dd9;border-radius:.3rem;font-size:.85em}
+#left{left:2%}#right{right:2%}footer{font-size:.9rem}a{color:#efc563}
+@media(max-width:750px){body{font-size:14px}nav{gap:.35rem}button{padding:.3em .65em}}
+video{width:100%;display:block} [hidden]{display:none} button:focus-visible{outline:2px solid white}
+</style>
+
+<main>
+<header><h1>Woodland around the loch</h1><small>08:00 · Clear · Auto · 1280 × 720</small></header>
+<p>Compare the two-grove study with the whole loch. Drag left to reveal the new view, or watch a rowing clip.</p>
+<nav aria-label="Rowing clips and comparisons">
+<button data-clip="west">▶ West</button>
+<button data-clip="bay">▶ Bay</button>
+<button data-view="home">Bothy</button>
+<button data-view="landing">Jetty</button>
+<button data-view="north">Northwest</button>
+<button data-view="east">East</button>
+<button data-view="cliff">West</button>
+<button data-view="birches">Birches</button>
+<button data-view="island">Island</button>
+<button data-view="skyline">Hills</button>
+<button data-view="reed">Cutaway</button>
+<button data-view="overview">Overview</button>
+</nav>
+<figure>
+<div id="compare">
+<img id="after" src="home-after.png" alt="New trees">
+<img id="before" src="home-before.png" alt="Original trees">
+<div id="divider"></div><aside id="left">Before</aside><aside id="right">After</aside>
+<input type="range" min="0" max="100" value="40" aria-label="Percentage showing the original view">
+</div>
+<video controls playsinline muted loop hidden aria-label="Rowing towards the woodland"></video>
+</figure>
+<footer><span id="note" aria-live="polite"></span>
+<nav aria-label="Weather and game"><a href="rain.png">Rain</a><a href="overcast.png">Overcast</a><a href="dusk.png">Dusk</a><a href="../index.html">First study</a><a href="../../../index.html">Play Stillwater</a></nav></footer>
+</main>
+<script>
+const notes={
+  "home": "Compare the trunks above the roof and the shrubs along the bank.",
+  "landing": "Look for seed heads, heather and the open path to the door.",
+  "north": "Follow the waterline from the reeds up to the pines.",
+  "east": "Look for broken crowns in the woodland beyond the rock.",
+  "cliff": "Check the trees and their reflections above the outcrops.",
+  "birches": "Look under the birches for ferns, saplings and fallen twigs.",
+  "island": "Check the original study against the new ground cover.",
+  "skyline": "Follow the shape of the tree groups across the opposite hills.",
+  "reed": "Check the fishing lane and the transition to the submerged shelf.",
+  "overview": "Compare the distant tree silhouettes along both banks."
+};
+const select=s=>document.querySelector(s);
+const range=select('input'), video=select('video');
+range.oninput=()=>{
+ select('figure').style.setProperty('--cut',range.value+'%');
+ select('#left').hidden=range.valueAsNumber<14;
+ select('#right').hidden=range.valueAsNumber>86;
+};
+const buttons=document.querySelectorAll('button');
+for (const button of buttons) button.onclick=()=>{
+ const {clip,view}=button.dataset;
+ for (const b of buttons) b.setAttribute('aria-pressed',String(b===button));
+ video.pause();
+ video.hidden=!clip;
+ select('#compare').hidden=!!clip;
+ if (clip) {
+  video.src=clip+'.mp4';
+  video.play().catch(()=>{});
+  select('#note').textContent='Rowing towards the '+(clip==='west'?'western headland':'northwest bay')+' · Silent gameplay capture';
+ } else {
+  for (const side of ['before','after']) select('#'+side).src=view+'-'+side+'.png';
+  select('#note').textContent=notes[view];
+ }
+};
+select('[data-view=home]').click();
+</script>
+</html>

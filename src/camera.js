@@ -89,7 +89,13 @@ export function createLochCamera(camera, groundHeight, bothy, playerPosition) {
    const z = target.z + direction.z * distance;
    const byBothy = x > bothy.minX - .18 && x < bothy.maxX + .18
     && z > bothy.minZ - .18 && z < bothy.maxZ + .18 && y < bothy.roofY + .18;
-   if (y < Math.max(.85, groundHeight(x, z) + .28) || byBothy) {
+   // Roof overhang and lamp bracket extend outside the wall footprint.
+   const localY=y-(bothy.roofY-6.2);
+   const byEaves=localY>2.8 && localY<5.45 &&
+    x>bothy.minX-.64 && x<bothy.maxX+.64 && z>bothy.minZ-.69 && z<bothy.maxZ+.69;
+   const byLamp=localY>1.47 && localY<2.41 && Math.abs(z-bothy.minZ-.8)<.32 &&
+    x>bothy.minX-.63 && x<bothy.minX;
+   if (y < Math.max(.85, groundHeight(x, z) + .28) || byBothy || byEaves || byLamp) {
     return Math.max(.14, distance - step);
    }
   }

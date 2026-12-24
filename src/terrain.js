@@ -1,3 +1,7 @@
+import { shapeLand, landShader, landShade } from './landscape.js';
+import { createBedField } from './bed-field.js';
+import { stoneMask, basinContact } from './rocky-shelf.js';
+import { bay, shadeReedbank } from './reedbank-light.js';
 import * as T from '../assets/vendor/three.module.js';
 export { random } from './random.js';
 const s=Math.sin,c=Math.cos;
@@ -32,20 +36,48 @@ function gradeBank(x, z, elevation) {
  return lerp(elevation, landing, blend);
 }
 
-function shadeLakebed(material, water) {
+function shadeTerrain(material, water, contact) {
  material.onBeforeCompile = shader => {
+  shadeReedbank(shader, water);
+  shader.uniforms.landContact = {value:contact.texture};
+  shader.uniforms.bedMixMap = {value:water.bedField.texture};
+  shader.uniforms.bedBounds = {value:water.bedField.transform};
+  shader.uniforms.scatterMap = water.uniforms.scatterMap;
+  shader.uniforms.scatterBounds = water.uniforms.scatterBounds;
+  shader.uniforms.hasStoneContact = water.uniforms.hasStoneContact;
+  shader.uniforms.stoneContact = water.uniforms.stoneContact;
+  shader.uniforms.bayMap = water.uniforms.bayMap;
+  shader.uniforms.shelfMap = water.uniforms.shelfMap;
+  shader.uniforms.rainWetness = water.uniforms.precipitation;
   shader.uniforms.lochTime = water.uniforms.time;
   shader.uniforms.lochSun = water.uniforms.sunStrength;
   shader.vertexShader = shader.vertexShader
-   .replace('#include <common>', '#include <common>\nvarying vec3 lochGround;')
-   .replace('#include <begin_vertex>', '#include <begin_vertex>\nlochGround = position;');
+   .replace('#include <common>', '#include <common>\nvarying vec3 lochGround; attribute vec4 landField; varying vec4 land;')
+   .replace('#include <begin_vertex>', '#include <begin_vertex>\nlochGround = position; land = landField;');
   shader.fragmentShader = shader.fragmentShader
    .replace('#include <common>', `#include <common>
     varying vec3 lochGround;
-    uniform float lochTime, lochSun;
+    varying vec4 land;
+    uniform sampler2D bedMixMap, scatterMap, landContact;
+    uniform vec4 bedBounds, scatterBounds;
+    uniform bool hasStoneContact;
+    uniform sampler2D bayMap, shelfMap, stoneContact;
+    uniform float lochTime, lochSun, rainWetness;
+    float siltNoise(vec2 p) {
+     vec3 q = fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
+     q += dot(q,q.yzx+33.33);
+     return fract((q.x+q.y)*q.z);
+    }
+    float deposits(vec2 p) {
+     vec2 i = floor(p), f = fract(p);
+     f = f*f*(3.-2.*f);
+     return 2.*mix(mix(siltNoise(i),siltNoise(i+vec2(1.,0.)),f.x),
+                   mix(siltNoise(i+vec2(0.,1.)),siltNoise(i+1.),f.x),f.y)-1.;
+    }
    `)
    .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
     if (lochGround.y >= 0.) {
+     ${landShader}
      vec2 bank = lochGround.xz;
      float fleck = sin(dot(bank,vec2(2.4,.9)))*cos(dot(bank,vec2(.86,-2.7)));
      float grain = sin(bank.x*13.1+fleck)*sin(bank.y*11.3+fleck);
@@ -56,14 +88,41 @@ function shadeLakebed(material, water) {
     } else {
      vec2 bed = lochGround.xz;
      float fade = 1. - smoothstep(.055, .26, max(length(dFdx(bed)), length(dFdy(bed))));
-     float silt = sin(dot(bed, vec2(2.9, 1.7))) * sin(dot(bed, vec2(-2.1, 3.4)));
-     float patches = sin(dot(bed, vec2(.7, .5))) * sin(dot(bed, vec2(-.4, .9)));
-     diffuseColor.rgb *= 1. + .14 * silt * fade + .16 * patches;
+     float patches = deposits(bed*vec2(.39,.63));
+     float silt = deposits(bed*vec2(1.8,3.4)+patches);
+     vec4 weights = texture2D(bedMixMap,(bed-bedBounds.xy)/bedBounds.zw);
+     weights /= max(.01,dot(weights,vec4(1.)));
+     vec2 sandUV = (bed - vec2(242.,48.))/32.;
+     float grit = texture2D(shelfMap, sandUV).r;
+     float detail = 1. - smoothstep(.46,.5,max(abs(sandUV.x-.5),abs(sandUV.y-.5)));
+     float grain = (siltNoise(floor(bed*32.))-.5)*fade;
+     float sandTone = mix(.84+.28*grain,grit,detail) * (1. + .15*silt + .14*patches);
+     vec3 sand = vec3(.65,.34,.112)*sandTone;
+     float contact = 1.;
+     ${stoneMask}
+     vec3 shale = vec3(.173,.154,.102) * contact * (1. + .16*silt + .18*patches + .34*grain);
+     ${basinContact}
+     float gritBed = siltNoise(floor(bed*9.));
+     float pebble = smoothstep(.77,.98,gritBed)*(1.-smoothstep(.15,.49,length(fract(bed*9.)-.5)));
+     float sediment = 1.04+.07*silt+.09*patches+.3*(gritBed-.5)+.38*grain-.55*pebble*fade;
+     vec3 slate = vec3(.17,.166,.135)*basinShade*sediment;
+     vec2 bayDelta = bed - vec2(${bay.x.toFixed(1)},${bay.z.toFixed(1)});
+     float contactGrain = .84;
+     if (textureSize(bayMap,0).x > 1 && length(bayDelta)<23.) {
+      contactGrain = texture2D(bayMap,.5+bayDelta/${bay.span}.).r;
+     }
+     vec3 mud = vec3(.181,.158,.121)*(1.02+.17*patches+.12*silt+.16*grain)*contactGrain;
+     diffuseColor.rgb = sand*weights.r + shale*weights.g + mud*weights.b + slate*weights.a;
+     if (scatterBounds.w > 0.) {
+      vec2 uv = .5+(bed-scatterBounds.xy)*scatterBounds.z;
+      float edge = smoothstep(.40,.49,max(abs(uv.x-.5),abs(uv.y-.5)));
+      diffuseColor.rgb *= mix(texture2D(scatterMap,uv).r,1.,edge);
+     }
      float a = dot(bed, vec2(1.6, .5)) + lochTime * .7;
      float b = dot(bed, vec2(-.7, 1.4)) - lochTime * .54;
      float ripple = abs(sin(a + .55 * cos(b)) + .65 * sin(b + .4 * cos(a)));
      float caustics = (1. - smoothstep(.04, .33, ripple)) * fade * exp(lochGround.y * .20);
-     totalEmissiveRadiance += vec3(.09, .13, .09) * caustics * lochSun * .45;
+     totalEmissiveRadiance += vec3(.09, .13, .09) * caustics * lochSun * .45 * dot(weights,vec4(.14,.08,.03,0.));
     }
    `);
  };
@@ -95,10 +154,12 @@ export function createTerrain(scene, water){
   }
   colors.push(color.r, color.g, color.b);
  }
- geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));geo.computeVertexNormals();
+ geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+ const original = shapeLand(geo);
+ const contact = landShade();
  const material = new T.MeshStandardMaterial({vertexColors:true,roughness:1,flatShading:false});
  if (water) {
-  shadeLakebed(material, water);
+  shadeTerrain(material, water, contact);
   const heights = Float32Array.from({length:p.count}, (_,i) => p.getY(i));
   const map = new T.DataTexture(heights, columns+1, rows+1, T.RedFormat, T.FloatType);
   map.needsUpdate = true;
@@ -108,7 +169,7 @@ export function createTerrain(scene, water){
  const mesh=new T.Mesh(geo,material);mesh.name="Loch terrain";mesh.receiveShadow=true;scene.add(mesh);
 
  // Interpolate the same triangle the renderer draws within each grid cell.
- return function groundHeight(x, z) {
+ function sample(x, z, heights) {
   const column = (x / width + .5) * columns;
   const row = (z / depth + .5) * rows;
   if (column < 0 || column > columns || row < 0 || row > rows) return -Infinity;
@@ -116,8 +177,18 @@ export function createTerrain(scene, water){
   const j = Math.min(Math.floor(row), rows - 1);
   const u = column - i, v = row - j;
   const top = j * (columns + 1) + i, bottom = top + columns + 1;
-  const topRight = p.getY(top + 1), bottomLeft = p.getY(bottom);
-  if (u + v <= 1) return p.getY(top) * (1 - u - v) + topRight * u + bottomLeft * v;
-  return p.getY(bottom + 1) * (u + v - 1) + topRight * (1 - v) + bottomLeft * (1 - u);
- };
+  const read = i => heights ? heights[i] : p.getY(i);
+  const topRight = read(top + 1), bottomLeft = read(bottom);
+  if (u + v <= 1) return read(top) * (1 - u - v) + topRight * u + bottomLeft * v;
+  return read(bottom + 1) * (u + v - 1) + topRight * (1 - v) + bottomLeft * (1 - u);
+ }
+ const groundHeight = (x,z) => sample(x,z);
+ groundHeight.landShade = contact;
+ groundHeight.original = (x,z) => sample(x,z,original);
+ if (water) {
+  water.bedField = createBedField(groundHeight,water.bounds);
+  water.uniforms.shoreMap.value = water.bedField.shoreMap;
+  water.uniforms.shoreBounds.value = water.bedField.transform;
+ }
+ return groundHeight;
 }

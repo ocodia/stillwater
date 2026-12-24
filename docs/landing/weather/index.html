@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stillwater · Bothy and jetty</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#102b2d;color:#faf5e6;font:16px/1.45 system-ui,sans-serif}
+main{width:min(94%,1280px,max(720px,calc((100svh - 225px)*1.7778)));margin:2.5vh auto}header,nav,footer{display:flex;align-items:center;flex-wrap:wrap;gap:.6rem}
+header,footer{justify-content:space-between}h1{font:normal clamp(1.6rem,4vw,2.6rem) Georgia,serif;margin:0}
+small,p,footer{color:#bdd3cd}button,a{font:inherit;color:inherit}button{cursor:pointer;border-radius:2em;padding:.35em .95em;background:transparent;border:1px solid #597675}
+button[aria-pressed=true]{background:#efc563;color:#142d2b;border-color:#efc563}
+figure{margin:1rem 0;position:relative;overflow:hidden;aspect-ratio:16/9;border-radius:.6rem;--cut:40%}
+img{width:100%;position:absolute;inset:0}#before{clip-path:inset(0 calc(100% - var(--cut)) 0 0)}
+#divider{position:absolute;left:var(--cut);height:100%;width:2px;background:#faf5e6;box-shadow:0 0 6px #102b2d}
+#divider:after{content:'↔';position:absolute;top:50%;transform:translate(-50%,-50%);padding:.2em .5em;border-radius:2em;background:#faf5e6;color:#102b2d;font-size:1.3em}
+input{opacity:0;position:absolute;inset:0;margin:0;width:100%;height:100%;cursor:ew-resize}
+figure:focus-within{outline:2px solid #efc563}p{margin:.8rem 0}
+aside{position:absolute;bottom:3%;padding:.25em .7em;background:#102b2dd9;border-radius:.3rem;font-size:.85em}
+#left{left:2%}#right{right:2%}footer{font-size:.9rem}a{color:#efc563}
+@media(max-width:750px){body{font-size:14px}nav{gap:.35rem}button{padding:.3em .65em}}
+video{width:100%;display:block} [hidden]{display:none} button:focus-visible{outline:2px solid white}
+</style>
+
+<main>
+<header><h1>Bothy and jetty</h1><small>Stages 3 and 4 · Auto · 1280 × 720</small></header>
+<p>Drag left to reveal the weathered landing. The earlier study is on the left.</p>
+<nav aria-label="Arrival and comparisons">
+<button data-clip="arrival">▶ Arrival</button>
+<button data-view="lamp">Dusk</button>
+<button data-view="handle">Latch</button>
+<button data-view="entrance">Door</button>
+<button data-view="rainwall">Wet stone</button>
+<button data-view="planks">Boards</button>
+<button data-view="raindeck">Wet deck</button>
+<button data-view="side">Alongside</button>
+<button data-view="rainside">Rain</button>
+<button data-view="cut">Cutaway</button>
+<button data-view="mid">Approach</button>
+<button data-view="distant">Distance</button>
+</nav>
+<figure>
+<div id="compare">
+<img id="after" src="lamp-after.png" alt="Weathered landing">
+<img id="before" src="lamp-before.png" alt="Earlier landing">
+<div id="divider"></div><aside id="left">Before</aside><aside id="right">After</aside>
+<input type="range" min="0" max="100" value="40" aria-label="Percentage showing the original view">
+</div>
+<video controls playsinline muted loop hidden aria-label="Rowing back to the jetty"></video>
+</figure>
+<footer><span id="note" aria-live="polite"></span>
+<nav aria-label="Further views"><a href="../index.html">First study</a><a href="../../../index.html">Play Stillwater</a></nav></footer>
+</main>
+<script>
+const notes={
+  "lamp": "The bracket casts a shadow across the stone as the lantern lights the entrance.",
+  "handle": "Look for the worn grip and the pins at the hinges.",
+  "entrance": "Compare the glass and the gravel alongside the threshold.",
+  "rainwall": "Compare the sheltered stone with the wall below the sill.",
+  "planks": "Follow the worn path down the middle of the jetty.",
+  "raindeck": "Look along the boards for rain highlights and darkened timber.",
+  "side": "Check the rope wraps, braces and damp posts.",
+  "rainside": "Follow the waterline where the waves meet the posts.",
+  "cut": "Inspect the submerged timber.",
+  "mid": "Compare the roof and chimney against the hillside.",
+  "distant": "Check the silhouette of the landing from open water."
+};
+const select=s=>document.querySelector(s);
+const range=select('input'), video=select('video');
+range.oninput=()=>{
+ select('figure').style.setProperty('--cut',range.value+'%');
+ select('#left').hidden=range.valueAsNumber<14;
+ select('#right').hidden=range.valueAsNumber>86;
+};
+const buttons=document.querySelectorAll('button');
+for (const button of buttons) button.onclick=()=>{
+ const {clip,view}=button.dataset;
+ for (const b of buttons) b.setAttribute('aria-pressed',String(b===button));
+ video.pause();
+ video.hidden=!clip;
+ select('#compare').hidden=!!clip;
+ if (clip) {
+  video.src=clip+'.mp4';
+  video.play().catch(()=>{});
+  select('#note').textContent='Returning to the jetty · Silent gameplay capture';
+ } else {
+  for (const side of ['before','after']) select('#'+side).src=view+'-'+side+'.png';
+  select('#note').textContent=notes[view];
+ }
+};
+select('[data-view=lamp]').click();
+</script>
+</html>

@@ -1,3 +1,5 @@
+import { createShelfScatter, loadShelf } from './reed-shelf.js';
+import { shadeReedbank } from './reedbank-light.js';
 import * as T from '../assets/vendor/three.module.js';
 import { random } from './random.js';
 import { createPerchShoreCover, reedbankArea } from './perch-shores.js';
@@ -56,6 +58,7 @@ export function createReedbank(scene, groundHeight, water, bothy) {
  const x0 = bothy.minX - 10.3, z0 = bothy.maxZ + 7.8;
  const reedMaterial = new T.MeshStandardMaterial({ vertexColors: true, roughness: .96, side: T.DoubleSide });
  reedMaterial.onBeforeCompile = shader => {
+  shadeReedbank(shader, water);
   shader.uniforms.reedTime = water.uniforms.time;
   shader.uniforms.reedWind = water.uniforms.wind;
   shader.vertexShader = shader.vertexShader
@@ -68,7 +71,7 @@ export function createReedbank(scene, groundHeight, water, bothy) {
    `);
  };
 
- function populate(name, geometry, material, plants) {
+ function populate(name, geometry, material, plants, parent = scene) {
   const mesh = new T.InstancedMesh(geometry, material, plants.length);
   mesh.name = name;
   plants.forEach(({ x, y, z, sx, sy, sz, yaw, tint }, i) => {
@@ -79,7 +82,7 @@ export function createReedbank(scene, groundHeight, water, bothy) {
    mesh.setMatrixAt(i, dummy.matrix);
    if (tint) mesh.setColorAt(i, typeof tint === 'number' ? shade.setScalar(tint) : tint);
   });
-  scene.add(mesh);
+  parent.add(mesh);
   return mesh;
  }
 
@@ -114,26 +117,60 @@ export function createReedbank(scene, groundHeight, water, bothy) {
   pads.push({ x, z, size, yaw: rng() * Math.PI * 2 });
  }
 
+ // A looser outer fringe between the pads and the open gravel.
+ for (const [x,z] of [[260.1,60.5],[260.6,61.1],[259.5,60.8],[260.8,61.8],[261.1,60.6],[259.1,61.3]]) {
+  pads.push({x,z,size:.21 + rng()*.09,yaw:rng()*Math.PI*2});
+ }
+ for (let i = 0; i < 12; i++) {
+  const x = 261 + rng()*1.65, z = 59.9 + rng()*1.64, y = groundHeight(x,z);
+  reeds.push({x,y,z,sx:.42,sy:(.45+rng()*.71-y)/1.48,sz:.48,yaw:rng()*6.28,tint:.87});
+ }
  const cattailGeometry = plantGeometry(true);
  populate('Reedbank cattails', cattailGeometry, reedMaterial, reeds);
- populate('Reedbank submerged plants', plantGeometry(false), reedMaterial, weeds);
- populate('Reedbank rocks', new T.IcosahedronGeometry(1, 0), new T.MeshStandardMaterial({ roughness: .97 }), rocks);
+ const oldPlants = populate('Reedbank submerged plants', plantGeometry(false), reedMaterial, weeds);
+ const oldRocks = populate('Reedbank rocks', new T.IcosahedronGeometry(1, 0), new T.MeshStandardMaterial({ roughness: .97 }), rocks);
  const lilyPads = new T.InstancedMesh(new T.CircleGeometry(1, 14, .16, 5.96).rotateX(-Math.PI / 2),
-  new T.MeshStandardMaterial({ color: '#78884b', roughness: .87, side: T.DoubleSide }), pads.length);
+  new T.MeshStandardMaterial({ color: '#97a53e', roughness: .87, side: T.DoubleSide }), pads.length);
  lilyPads.name = 'Reedbank lily pads';
  lilyPads.instanceMatrix.setUsage(T.DynamicDrawUsage);
  scene.add(lilyPads);
 
- function update() {
+ const sedge = weeds.filter((p, i) => p.x > 260 || i % 3 === 0);
+ const scatter = createShelfScatter(groundHeight, rocks, sedge);
+ water.uniforms.shelfMap.value = scatter.map;
+ const updateShelf = typeof document === 'undefined' ? null :
+  loadShelf(scene, water, populate, {
+   fallback: [oldRocks, oldPlants], rocks, sedge, scatter, reedMaterial, pads, reeds,
+  });
+ const stems = new T.InstancedMesh(new T.CylinderGeometry(.009,.014,1,5),
+  new T.MeshStandardMaterial({color:'#78712b'}), pads.length);
+ stems.name = 'Reedbank lily stems';
+ stems.material.onBeforeCompile = shader => shadeReedbank(shader,water);
+ scene.add(stems);
+
+ stems.instanceMatrix.setUsage(T.DynamicDrawUsage);
+ for (const pad of pads) pad.root = groundHeight(pad.x, pad.z);
+
+ function update(visible = true, eco = false) {
   for (const [i, pad] of pads.entries()) {
    const { x, z, size, yaw } = pad;
    dummy.position.set(x, water.renderedHeight(x, z) + .025, z);
    dummy.scale.set(size, 1, size * .82);
-   dummy.rotation.set(0, yaw, 0);
+   dummy.rotation.set(0, yaw, .085);
    dummy.updateMatrix();
    lilyPads.setMatrixAt(i, dummy.matrix);
+   const root = pad.root;
+   const height = dummy.position.y - root;
+   dummy.position.y = root + height/2;
+   dummy.rotation.set(0, 0, 0);
+   dummy.scale.set(1, height, 1);
+   dummy.updateMatrix();
+   stems.setMatrixAt(i,dummy.matrix);
   }
   lilyPads.instanceMatrix.needsUpdate = true;
+  stems.instanceMatrix.needsUpdate = true;
+  stems.visible = visible;
+  updateShelf?.(lilyPads, visible, eco);
  }
 
  update();

@@ -1,7 +1,8 @@
 import { BufferGeometry, BufferAttribute, Line, LineBasicMaterial, MathUtils, Quaternion, Vector3 } from '../assets/vendor/three.module.js';
+import { createRowing } from './rowing.js';
 import { createDinghyWake } from './dinghy-wake.js';
 
-const { clamp, lerp, smoothstep } = MathUtils;
+const { clamp, smoothstep } = MathUtils;
 const stepTime = .64;
 const reach = 1.45;
 const stepOffReach = 2.35;
@@ -16,8 +17,8 @@ const hullSamples = [
 ];
 
 export function createDinghy(world, water, groundHeight, onCue) {
- const { boat, boatSeat, oars, deck, fisherman, fishermanBody, legs, arms } = world;
- const wake = createDinghyWake(boat.parent, water);
+ const { boat, boatSeat, deck, fisherman, fishermanBody, legs, arms } = world;
+ const wake = createDinghyWake(boat.parent, water, groundHeight, world.oars);
  const anchorGeometry = new BufferGeometry();
  const anchorPoints = new BufferAttribute(new Float32Array(6), 3);
  anchorGeometry.setAttribute('position', anchorPoints);
@@ -28,14 +29,19 @@ export function createDinghy(world, water, groundHeight, onCue) {
  boat.parent.add(anchorLine);
  const anchor = new Vector3(), cleat = new Vector3();
  const mooring = boat.position.clone();
- const dock = new Vector3(), seat = new Vector3(), start = new Vector3(), oarTip = new Vector3();
+ const dock = new Vector3(), seat = new Vector3(), start = new Vector3();
  const startFacing = new Quaternion(), seatFacing = new Quaternion();
  const up = new Vector3(0, 1, 0);
  const rowerFacing = new Quaternion().setFromAxisAngle(up, Math.PI / 2);
  const dockFacing = new Quaternion();
- let state = 'ashore', age = 0, heading = 0, speed = 0, stroke = 0, dockYaw = 0;
+ let state = 'ashore', age = 0, heading = 0, speed = 0, drift = 0, yawRate = 0, dockYaw = 0;
  let distanceToJetty, afloat = false, anchored = false;
- const oarDipping = [false, false];
+ const rowing = createRowing(world,water,groundHeight,onCue);
+ let heaveRate = 0, pitchRate = 0, rollRate = 0;
+ function stop() {
+  speed = drift = yawRate = 0;
+  rowing.reset();
+ }
 
  function findDock() {
   const x = boat.position.x + boatSeat.x * Math.cos(heading);
@@ -58,12 +64,12 @@ export function createDinghy(world, water, groundHeight, onCue) {
  }
 
  function canDisembark() {
-  return state === 'aboard' && !anchored && distanceToJetty <= stepOffReach && Math.abs(speed) <= stepOffSpeed;
+  return state === 'aboard' && !anchored && distanceToJetty <= stepOffReach && Math.hypot(speed, drift) <= stepOffSpeed;
  }
 
  function canAnchor() {
   return state === 'aboard' && !anchored && distanceToJetty > stepOffReach
-   && Math.abs(speed) <= stepOffSpeed
+   && Math.hypot(speed, drift) <= stepOffSpeed
    && groundHeight(boat.position.x, boat.position.z) < -.5;
  }
 
@@ -72,7 +78,7 @@ export function createDinghy(world, water, groundHeight, onCue) {
   boat.localToWorld(cleat.set(1.8, .24, 0));
   anchor.set(cleat.x, groundHeight(cleat.x, cleat.z), cleat.z);
   anchored = anchorLine.visible = true;
-  speed = 0;
+  stop();
   return true;
  }
 
@@ -99,7 +105,7 @@ export function createDinghy(world, water, groundHeight, onCue) {
   if (!canDisembark()) return false;
   dockYaw = Math.atan2(dock.x - fisherman.position.x, dock.z - fisherman.position.z);
   dockFacing.setFromAxisAngle(up, dockYaw);
-  speed = 0;
+  stop();
   beginStep('disembarking');
   return true;
  }
@@ -121,8 +127,8 @@ export function createDinghy(world, water, groundHeight, onCue) {
  function reset() {
   if (state !== 'ashore') standOnJetty();
   raiseAnchor();
-  speed = heading = stroke = 0;
-  oarDipping.fill(false);
+  stop();
+  heading = heaveRate = pitchRate = rollRate = 0;
   boat.position.copy(mooring);
   boat.rotation.set(0, 0, 0, 'YXZ');
   afloat = false;
@@ -146,56 +152,36 @@ export function createDinghy(world, water, groundHeight, onCue) {
   return hullSamples.every(([px, pz]) => groundHeight(x + px * c + pz * s, z - px * s + pz * c) < -.26);
  }
 
- function row(dt, throttle, steer) {
+ function row(dt, drive, torque) {
   const { position } = boat;
-  const turn = heading - steer * 1.42 * dt;
-  if (steer && hasClearWater(position.x, position.z, turn)) heading = turn;
-  speed = lerp(speed, throttle * (throttle < 0 ? 3.3 : 5.8), 1 - Math.exp(-dt * (throttle ? 1.7 : 1.5)));
-  if (Math.abs(speed) < .025) speed = 0;
-  if (!speed) return;
-  const x = position.x - Math.cos(heading) * speed * dt;
-  const z = position.z + Math.sin(heading) * speed * dt;
-  if (hasClearWater(x, z, heading)) {
-   position.x = x;
-   position.z = z;
-  } else {
-   speed = 0;
+  const previous = speed;
+  const thrust = drive * (drive*speed < 0 ? 6 : drive < 0 ? 3.8 : 5.4);
+  speed += dt*(thrust - speed*(.35+.075*Math.abs(speed)));
+  if (!drive && Math.abs(speed)<.025) speed = 0;
+  yawRate += dt*(torque*9 - yawRate*(2.9+.45*Math.abs(yawRate)));
+  const turn = yawRate*dt;
+  if (turn && hasClearWater(position.x,position.z,heading+turn)) {
+   heading += turn;
+   // Project the old velocity into the new keel frame before resisting slip.
+   const forward = speed*Math.cos(turn)+drift*Math.sin(turn);
+   drift = drift*Math.cos(turn)-speed*Math.sin(turn);
+   speed = forward;
+  } else yawRate = 0;
+  drift *= Math.exp(-dt*4);
+  if (Math.abs(drift)<.001) drift = 0;
+  if (speed || drift) {
+   const c = Math.cos(heading), s = Math.sin(heading);
+   const x = position.x + (drift*s-speed*c)*dt;
+   const z = position.z + (speed*s+drift*c)*dt;
+   if (hasClearWater(x,z,heading)) {
+    position.x = x;
+    position.z = z;
+   } else speed = drift = 0;
   }
+  return clamp((speed-previous)/dt,-4,4);
  }
 
- function moveOars(dt, throttle, steer, fishing) {
-  if (throttle || steer) stroke += dt * (4.5 + Math.abs(speed) * .55);
-  const blend = 1 - Math.exp(-dt * 10);
-  for (let i = 0; i < oars.length; i++) {
-   const side = i === 0 ? -1 : 1;
-   const oar = oars[i];
-   boat.localToWorld(oarTip.set(oar.position.x, 0, side * 1.95));
-   const overDeck = oarTip.x > deck.minX - .85 && oarTip.x < deck.maxX + .85
-    && Math.abs(oarTip.z - deck.z) < deck.width / 2 + .45;
-   const deployed = state === 'aboard' && !anchored && !overDeck;
-   const effort = clamp(throttle - steer * side, -1, 1);
-   const sweep = Math.sin(stroke) * effort;
-   const pull = Math.cos(stroke) * effort;
-   // Stow the long blades toward the bow. The grip stays inside the stern.
-   const rest = world.hasAngler ? -1.58 : 1.48;
-   if (world.hasAngler) {
-    oar.position.z = lerp(oar.position.z,side*(deployed ? .72 : .48),blend);
-    oar.position.y = lerp(oar.position.y,deployed ? .437 : .339,blend);
-   }
-   oar.rotation.y = lerp(oar.rotation.y, side * (deployed ? -.12 + .57 * sweep : rest), blend);
-   const dip = world.hasAngler ? .24 + .23*pull : -.08 + .19*pull;
-   oar.rotation.x = lerp(oar.rotation.x, side * (deployed ? dip : -.04), blend);
-   if (state === 'aboard' && !fishing) arms[1 - i].rotation.x = lerp(arms[1 - i].rotation.x, deployed ? -.63 - .26 * sweep : -.33, blend);
-   const dipping = deployed && pull > .42;
-   if (onCue && dipping && !oarDipping[i]) {
-    oar.localToWorld(oarTip.set(0, 0, side * 1.04));
-    if (groundHeight(oarTip.x, oarTip.z) < 0) onCue('row', oarTip, Math.abs(effort) * .76);
-   }
-   oarDipping[i] = dipping;
-  }
- }
-
- function floatHull(dt) {
+ function floatHull(dt, acceleration, lean, torque) {
   const { x, z } = boat.position;
   const c = Math.cos(heading), s = Math.sin(heading);
   const bow = water.surfaceHeight(x - c * floatLength, z + s * floatLength);
@@ -203,23 +189,32 @@ export function createDinghy(world, water, groundHeight, onCue) {
   const port = water.surfaceHeight(x + s * floatWidth, z + c * floatWidth);
   const starboard = water.surfaceHeight(x - s * floatWidth, z - c * floatWidth);
   const targetHeight = (bow + stern + port + starboard) / 4 + .05;
-  const pitch = Math.atan2(stern - bow, 2 * floatLength);
-  const roll = Math.atan2(starboard - port, 2 * floatWidth);
-  const blend = afloat ? 1 - Math.exp(-dt * 6) : 1;
-  boat.position.y = lerp(boat.position.y, targetHeight, blend);
-  boat.rotation.set(lerp(boat.rotation.x, roll, blend), heading, lerp(boat.rotation.z, pitch, blend), 'YXZ');
-  afloat = true;
+  const pitch = Math.atan2(stern - bow, 2 * floatLength) - lean*.052 - acceleration*.004;
+  const roll = Math.atan2(starboard - port, 2 * floatWidth) + torque*.027 + yawRate*speed*.012;
+  if (!afloat) {
+   boat.position.y = targetHeight;
+   boat.rotation.set(roll,heading,pitch,'YXZ');
+   afloat = true;
+  }
+  heaveRate += dt*(95*(targetHeight-boat.position.y)-15*heaveRate);
+  pitchRate += dt*(58*(pitch-boat.rotation.z)-10*pitchRate);
+  rollRate += dt*(43*(roll-boat.rotation.x)-8*rollRate);
+  boat.position.y += heaveRate*dt;
+  boat.rotation.set(boat.rotation.x+rollRate*dt,heading,boat.rotation.z+pitchRate*dt,'YXZ');
  }
 
  function update(time, dt, throttle = 0, steer = 0, fishing = false) {
-  if (state === 'aboard') {
-   if (!anchored) row(dt, throttle, steer);
-   else throttle = steer = 0;
-   findDock();
+  const seated = state === 'aboard' && !fishing;
+  const free = seated && !anchored;
+  const steps = Math.ceil(dt*120);
+  for (let i=0; i<steps; i++) {
+   const h = dt/steps;
+   const {drive, torque, lean} = rowing.update(h, throttle, steer, speed, free, seated);
+   const acceleration = free ? row(h,drive,torque) : 0;
+   floatHull(h,acceleration,lean,torque);
   }
-  floatHull(dt);
-  wake.update(time, boat.position, heading, speed);
-  moveOars(dt, throttle, steer, fishing);
+  if (state === 'aboard') findDock();
+  wake.update(time, boat.position, heading, speed, free);
   if (anchored) {
    boat.localToWorld(cleat.set(1.8, .24, 0));
    anchorPoints.setXYZ(0, cleat.x, cleat.y, cleat.z);

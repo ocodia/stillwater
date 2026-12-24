@@ -1,3 +1,7 @@
+import {loadWoodland} from './woodland.js';
+import {loadLochBed} from './loch-bed.js';
+import {loadBay} from './sheltered-bay.js';
+import {loadRockyShelves} from './rocky-shelf.js';
 import {loadAngler} from './angler.js';
 import {loadHeadlands} from './headlands.js';
 import {createReflections, reflectObject} from './reflections.js';
@@ -43,13 +47,14 @@ try {
  const world = populate(scene, groundHeight);
  const poseAngler = loadAngler(world);
  const renderReflection = createReflections(scene,water);
- loadHeadlands(scene,world,groundHeight);
- const landing = loadLanding(scene, world, groundHeight);
+ const hills=loadHeadlands(scene,world,groundHeight);
+ const landing = loadLanding(scene, world, groundHeight, water);
+ loadWoodland(scene,world,groundHeight,water,hills,landing);
  const reedbank = createReedbank(scene, groundHeight, water, world.bothy);
  const environment = createEnvironment();
  const atmosphere = createAtmosphere(scene, water, world.hut.position);
  for (const object of scene.children) {
-  if (object !== water.mesh && object.name !== 'Rain streaks' && object.name !== 'Reedbank submerged plants') reflectObject(object);
+  if (object !== water.mesh && object.name !== 'Rain streaks' && !['Reedbank submerged plants','Reedbank shelf','Reedbank lily stems','Reedbank rocks'].includes(object.name)) reflectObject(object);
  }
  renderer.info.autoReset = false;
  renderer.shadowMap.enabled = true;
@@ -62,8 +67,11 @@ try {
  const debugFish = options.get('fishDebug') === '1';
  const requestedSeed = debugFish && options.has('fishSeed') ? Number(options.get('fishSeed')) : NaN;
  const seed = Number.isSafeInteger(requestedSeed) ? requestedSeed : 1729;
- const habitat = createFishHabitat(groundHeight, water);
- const perchPopulation = createPerchPopulation(groundHeight, water, reedbank.perchCover, seed);
+ const updateBay = loadBay(scene,groundHeight,water);
+ const rockyShelves = loadRockyShelves(scene,groundHeight,water);
+ const lochBed = loadLochBed(scene,groundHeight,rockyShelves.bed,water);
+ const habitat = createFishHabitat(lochBed.bed, water);
+ const perchPopulation = createPerchPopulation(lochBed.bed, water, reedbank.perchCover, seed);
  const troutPopulation = createTroutPopulation(groundHeight, water, { seed, habitat });
  const charPopulation = createCharPopulation(habitat, water, seed);
  const fishPopulation = createFishingPopulation(troutPopulation, perchPopulation, charPopulation);
@@ -79,9 +87,9 @@ try {
   lochAudio.playCue(cue, position, strength);
  });
  const cameraRig = createLochCamera(camera, groundHeight, world.bothy, walker.position);
- const fishing = createFishing(scene, world, groundHeight, water, fishPopulation, record => catchLog.recordCatch(record), dinghy, lochAudio.playCue);
- const underwater = createUnderwaterView(scene, groundHeight, water);
- const fishFollowView = debugFish ? createFishFollowView(groundHeight, water) : null;
+ const fishing = createFishing(scene, world, lochBed.bed, water, fishPopulation, record => catchLog.recordCatch(record), dinghy, lochAudio.playCue);
+ const underwater = createUnderwaterView(scene, groundHeight, water, lochBed.bed);
+ const fishFollowView = debugFish ? createFishFollowView(lochBed.bed, water) : null;
  fishFollowView?.resize(camera.aspect);
  const watchedPosition = new T.Vector3();
  const updateDepthScale = connectDepthScale($('#depth-scale'), $('#survey-line'), underwater);
@@ -128,7 +136,7 @@ try {
    const onLine = fish === fishing.residentOnLine ? fishing.residentViewPosition : null;
    if (onLine) watchedPosition.copy(onLine);
    else watchedPosition.lerpVectors(fish.previous, fish.position, population.interpolation);
-   const bed = groundHeight(watchedPosition.x, watchedPosition.z);
+   const bed = lochBed.bed(watchedPosition.x, watchedPosition.z);
    if (bed >= water.renderedHeight(watchedPosition.x, watchedPosition.z) - .28 && fish.lastWater) {
     watchedPosition.copy(fish.lastWater);
    }
@@ -443,7 +451,7 @@ try {
   if (atPlay && !fishing.active && dinghyState === 'ashore') walker.update(forward, right, cameraRig.yaw, dt);
   water.uniforms.time.value=t;
   water.uniforms.wind.value = conditions.weather.wind;
-  reedbank.update();
+  reedbank.update(isUnderwater || Boolean(followedFish), qualities[qualityIndex] === 'Eco');
   const rowing = atPlay && dinghyState === 'aboard' && !fishing.active;
   dinghy.update(t, dt, rowing ? forward : 0, rowing ? right : 0, fishing.active);
   if (!cameraRig.isOverview && dinghy.state !== dinghyState) {
@@ -459,6 +467,9 @@ try {
   fishingControls.update();
   updateDinghyControls();
   const sample = updateUnderwater(dt);
+  rockyShelves.update(sample);
+  updateBay(sample);
+  lochBed.update(sample,qualities[qualityIndex] === 'Eco');
   updateResidentTrout(sample, fishing.residentOnLine, conditions.weather.visibility);
   updateResidentPerch(sample, fishing.residentOnLine, conditions.weather.visibility);
   const charScale = sample && !watching ? 1 + .66 * T.MathUtils.smoothstep(underwater.camera.position.distanceTo(sample), 22, 64) : 1;
@@ -471,7 +482,10 @@ try {
   // Keep the whole shoreline legible from the elevated map camera.
   if (cameraRig.isOverview && !watching) scene.fog.density *= .46;
   renderer.clippingPlanes = cutaway ? underwater.clippingPlanes : surfaceClipping;
-  landing.update(viewCamera);
+  const eco = qualities[qualityIndex] === 'Eco';
+  landing.update(viewCamera,eco,dt,atmosphere.lampGlow);
+  world.woodland?.update(viewCamera.position,eco,viewCamera);
+  world.updateHeadlands?.(viewCamera.position,eco);
   renderer.info.reset();
   renderReflection(renderer, camera, qualities[qualityIndex], !cutaway && !watching && !cameraRig.isOverview);
  renderer.render(scene,viewCamera);frames++;if(now-report>=1000){$('#stats').textContent=Math.round(frames*1000/(now-report))+' fps · '+renderer.info.render.calls+' draws';frames=0;report=now;}
